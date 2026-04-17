@@ -21,6 +21,24 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(404, ex.getMessage()));
     }
 
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ApiResult<Void>> handleNotFoundException(NotFoundException ex) {
+        return ResponseEntity.status(404)
+                .body(ApiResult.error(404, ex.getMessage()));
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ApiResult<Void>> handleConflictException(ConflictException ex) {
+        return ResponseEntity.status(409)
+                .body(ApiResult.error(409, ex.getMessage()));
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ApiResult<Void>> handleUnauthorizedException(UnauthorizedException ex) {
+        return ResponseEntity.status(401)
+                .body(ApiResult.error(401, ex.getMessage()));
+    }
+
     // Catches AccessDeniedException thrown from SERVICE methods (not from @PreAuthorize).
     // @PreAuthorize failures are caught by the accessDeniedHandler in SecurityConfig.
     @ExceptionHandler(AccessDeniedException.class)

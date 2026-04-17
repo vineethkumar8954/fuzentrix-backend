@@ -7,6 +7,7 @@ import com.fuzentrix.backend.dto.request.ReorderItemsRequest;
 import com.fuzentrix.backend.dto.request.UpdateItemRequest;
 import com.fuzentrix.backend.dto.response.ItemDetailResponse;
 import com.fuzentrix.backend.dto.response.SectionItemResponse;
+import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.instructor.InstructorItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -16,6 +17,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -30,9 +32,6 @@ public class InstructorItemController {
 
     private final InstructorItemService itemService;
 
-    // TODO: replace with JWT-extracted userId
-    private static final UUID CURRENT_USER_ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-
     @Operation(summary = "Create an item",
             description = "Creates a new item under a section and initialises the associated content row. " +
                           "Set only the content fields relevant to the itemType.")
@@ -45,10 +44,11 @@ public class InstructorItemController {
     })
     @PostMapping("/sections/{sectionId}/items")
     public ResponseEntity<ApiResult<SectionItemResponse>> createItem(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long sectionId,
             @RequestBody @Valid ApiRequest<CreateItemRequest> request) {
-        SectionItemResponse data = itemService.createItem(courseId, sectionId, request.getInputData(), CURRENT_USER_ID);
+        SectionItemResponse data = itemService.createItem(courseId, sectionId, request.getInputData(), currentUser.getId());
         return ResponseEntity.status(201)
                 .body(ApiResult.created(data).toBuilder()
                         .requestToken(request.getRequestToken()).build());
@@ -62,9 +62,10 @@ public class InstructorItemController {
     })
     @GetMapping("/sections/{sectionId}/items")
     public ResponseEntity<ApiResult<List<SectionItemResponse>>> listItems(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long sectionId) {
-        List<SectionItemResponse> data = itemService.listItems(courseId, sectionId, CURRENT_USER_ID);
+        List<SectionItemResponse> data = itemService.listItems(courseId, sectionId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data));
     }
 
@@ -76,9 +77,10 @@ public class InstructorItemController {
     })
     @GetMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<ItemDetailResponse>> getItem(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId) {
-        ItemDetailResponse data = itemService.getItem(courseId, itemId, CURRENT_USER_ID);
+        ItemDetailResponse data = itemService.getItem(courseId, itemId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data));
     }
 
@@ -94,10 +96,11 @@ public class InstructorItemController {
     })
     @PutMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<SectionItemResponse>> updateItem(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId,
             @RequestBody @Valid ApiRequest<UpdateItemRequest> request) {
-        SectionItemResponse data = itemService.updateItem(courseId, itemId, request.getInputData(), CURRENT_USER_ID);
+        SectionItemResponse data = itemService.updateItem(courseId, itemId, request.getInputData(), currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .requestToken(request.getRequestToken()).build());
     }
@@ -111,9 +114,10 @@ public class InstructorItemController {
     })
     @DeleteMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<Void>> deleteItem(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId) {
-        itemService.deleteItem(courseId, itemId, CURRENT_USER_ID);
+        itemService.deleteItem(courseId, itemId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Item deleted").data(null).build());
     }
@@ -130,10 +134,11 @@ public class InstructorItemController {
     })
     @PatchMapping("/sections/{sectionId}/items/reorder")
     public ResponseEntity<ApiResult<List<SectionItemResponse>>> reorderItems(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long sectionId,
             @RequestBody @Valid ApiRequest<ReorderItemsRequest> request) {
-        List<SectionItemResponse> data = itemService.reorderItems(courseId, sectionId, request.getInputData().getItemIds(), CURRENT_USER_ID);
+        List<SectionItemResponse> data = itemService.reorderItems(courseId, sectionId, request.getInputData().getItemIds(), currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .requestToken(request.getRequestToken()).build());
     }

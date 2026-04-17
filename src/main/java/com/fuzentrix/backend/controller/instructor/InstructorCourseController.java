@@ -9,6 +9,7 @@ import com.fuzentrix.backend.dto.response.CourseDetailResponse;
 import com.fuzentrix.backend.dto.response.CourseResponse;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
+import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.instructor.InstructorCourseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -22,10 +23,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/instructor")
@@ -36,9 +37,6 @@ public class InstructorCourseController {
 
     private final InstructorCourseService courseService;
 
-    // TODO: replace with JWT-extracted userId
-    private static final UUID CURRENT_USER_ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-
     @Operation(summary = "Create a course", description = "Creates a new course in DRAFT status")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Course created"),
@@ -47,8 +45,9 @@ public class InstructorCourseController {
     })
     @PostMapping("/courses")
     public ResponseEntity<ApiResult<CourseResponse>> createCourse(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @RequestBody @Valid ApiRequest<CreateCourseRequest> request) {
-        CourseResponse data = courseService.createCourse(request.getInputData(), CURRENT_USER_ID);
+        CourseResponse data = courseService.createCourse(request.getInputData(), currentUser.getId());
         return ResponseEntity.status(201)
                 .body(ApiResult.created(data).toBuilder()
                         .requestToken(request.getRequestToken()).build());
@@ -63,6 +62,7 @@ public class InstructorCourseController {
     })
     @GetMapping("/courses")
     public ResponseEntity<ApiResult<?>> listCourses(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @Parameter(description = "Filter by publish status") @RequestParam(required = false) PublishStatus status,
             @Parameter(description = "Full-text search query (2–100 chars)") @RequestParam(required = false) String search,
             @Parameter(description = "Page number (0-based)") @RequestParam(defaultValue = "0") int page,
@@ -73,12 +73,12 @@ public class InstructorCourseController {
         }
 
         if (search != null) {
-            List<CourseResponse> results = courseService.searchCourses(CURRENT_USER_ID, search);
+            List<CourseResponse> results = courseService.searchCourses(currentUser.getId(), search);
             return ResponseEntity.ok(ApiResult.ok(results));
         }
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        Page<CourseResponse> results = courseService.listCourses(CURRENT_USER_ID, status, pageable);
+        Page<CourseResponse> results = courseService.listCourses(currentUser.getId(), status, pageable);
         return ResponseEntity.ok(ApiResult.ok(results));
     }
 
@@ -90,8 +90,9 @@ public class InstructorCourseController {
     })
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseDetailResponse>> getCourse(
-            @PathVariable UUID courseId) {
-        CourseDetailResponse data = courseService.getCourse(courseId, CURRENT_USER_ID);
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable java.util.UUID courseId) {
+        CourseDetailResponse data = courseService.getCourse(courseId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data));
     }
 
@@ -105,9 +106,10 @@ public class InstructorCourseController {
     })
     @PutMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseResponse>> updateCourse(
-            @PathVariable UUID courseId,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable java.util.UUID courseId,
             @RequestBody @Valid ApiRequest<UpdateCourseRequest> request) {
-        CourseResponse data = courseService.updateCourse(courseId, request.getInputData(), CURRENT_USER_ID);
+        CourseResponse data = courseService.updateCourse(courseId, request.getInputData(), currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .requestToken(request.getRequestToken()).build());
     }
@@ -120,8 +122,9 @@ public class InstructorCourseController {
     })
     @DeleteMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<Void>> deleteCourse(
-            @PathVariable UUID courseId) {
-        courseService.deleteCourse(courseId, CURRENT_USER_ID);
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable java.util.UUID courseId) {
+        courseService.deleteCourse(courseId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Course deleted").data(null).build());
     }
@@ -140,9 +143,10 @@ public class InstructorCourseController {
     })
     @PatchMapping("/courses/{courseId}/status")
     public ResponseEntity<ApiResult<CourseResponse>> updateStatus(
-            @PathVariable UUID courseId,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable java.util.UUID courseId,
             @RequestBody @Valid ApiRequest<StatusActionRequest> request) {
-        CourseResponse data = courseService.updateStatus(courseId, request.getInputData().getAction(), CURRENT_USER_ID);
+        CourseResponse data = courseService.updateStatus(courseId, request.getInputData().getAction(), currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .requestToken(request.getRequestToken()).build());
     }

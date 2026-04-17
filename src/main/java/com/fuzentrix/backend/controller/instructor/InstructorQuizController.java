@@ -6,6 +6,7 @@ import com.fuzentrix.backend.dto.request.CreateQuestionRequest;
 import com.fuzentrix.backend.dto.request.ReorderQuestionsRequest;
 import com.fuzentrix.backend.dto.request.UpdateQuestionRequest;
 import com.fuzentrix.backend.dto.response.QuizQuestionResponse;
+import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.instructor.InstructorQuizService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -29,9 +31,6 @@ public class InstructorQuizController {
 
     private final InstructorQuizService quizService;
 
-    // TODO: replace with JWT-extracted userId
-    private static final UUID CURRENT_USER_ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-
     @Operation(summary = "Add a question",
             description = "Adds a question to a QUIZ item. Options are required for SINGLE_SELECT, " +
                           "MULTI_SELECT, and TRUE_FALSE. SHORT_ANSWER requires no options.")
@@ -44,10 +43,11 @@ public class InstructorQuizController {
     })
     @PostMapping
     public ResponseEntity<ApiResult<QuizQuestionResponse>> addQuestion(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId,
             @RequestBody @Valid ApiRequest<CreateQuestionRequest> request) {
-        QuizQuestionResponse data = quizService.addQuestion(courseId, itemId, request.getInputData(), CURRENT_USER_ID);
+        QuizQuestionResponse data = quizService.addQuestion(courseId, itemId, request.getInputData(), currentUser.getId());
         return ResponseEntity.status(201)
                 .body(ApiResult.created(data).toBuilder()
                         .requestToken(request.getRequestToken()).build());
@@ -65,11 +65,12 @@ public class InstructorQuizController {
     })
     @PutMapping("/{questionId}")
     public ResponseEntity<ApiResult<QuizQuestionResponse>> updateQuestion(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId,
             @PathVariable Long questionId,
             @RequestBody @Valid ApiRequest<UpdateQuestionRequest> request) {
-        QuizQuestionResponse data = quizService.updateQuestion(courseId, itemId, questionId, request.getInputData(), CURRENT_USER_ID);
+        QuizQuestionResponse data = quizService.updateQuestion(courseId, itemId, questionId, request.getInputData(), currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .requestToken(request.getRequestToken()).build());
     }
@@ -83,10 +84,11 @@ public class InstructorQuizController {
     })
     @DeleteMapping("/{questionId}")
     public ResponseEntity<ApiResult<Void>> deleteQuestion(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId,
             @PathVariable Long questionId) {
-        quizService.deleteQuestion(courseId, itemId, questionId, CURRENT_USER_ID);
+        quizService.deleteQuestion(courseId, itemId, questionId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Question deleted").data(null).build());
     }
@@ -103,11 +105,12 @@ public class InstructorQuizController {
     })
     @PatchMapping("/reorder")
     public ResponseEntity<ApiResult<List<QuizQuestionResponse>>> reorderQuestions(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long itemId,
             @RequestBody @Valid ApiRequest<ReorderQuestionsRequest> request) {
         List<QuizQuestionResponse> data = quizService.reorderQuestions(
-                courseId, itemId, request.getInputData().getQuestionIds(), CURRENT_USER_ID);
+                courseId, itemId, request.getInputData().getQuestionIds(), currentUser.getId());
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .requestToken(request.getRequestToken()).build());
     }

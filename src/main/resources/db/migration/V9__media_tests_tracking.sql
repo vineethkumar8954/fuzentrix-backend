@@ -49,38 +49,8 @@ ALTER TABLE quiz_questions    ALTER COLUMN attached_image_s3_key TYPE TEXT;
 ALTER TABLE question_options  ALTER COLUMN attached_image_s3_key TYPE TEXT;
 
 
--- 5: User profile data separate from auth credentials (1-to-1 with users)
-CREATE TABLE user_profiles (
-    id              BIGSERIAL PRIMARY KEY,
-    user_id         UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    first_name      VARCHAR(100),
-    last_name       VARCHAR(100),
-    display_name    VARCHAR(150),
-    avatar_s3_key   TEXT,
-    headline        TEXT,
-    bio             TEXT,
-    date_of_birth   DATE,
-    gender          TEXT,
-    phone_number    VARCHAR(20),
-    phone_verified  BOOLEAN DEFAULT FALSE,
-    address_line1   TEXT,
-    address_line2   TEXT,
-    city            TEXT,
-    state           TEXT,
-    country         TEXT,
-    postal_code     VARCHAR(10),
-    college_name    TEXT,
-    degree          TEXT,
-    graduation_year SMALLINT,
-    linkedin_url    TEXT,
-    github_url      TEXT,
-    website_url     TEXT,
-    extended_data   JSONB,
-    created_at      TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX idx_user_profiles_user_id ON user_profiles(user_id);
+-- 5: user_profiles table is created by V8__create_user_profiles.sql (from main branch).
+-- Removed from this migration to avoid duplicate table creation.
 
 
 -- 6: Course-scoped media library; upload_status must be 'SUCCESS' before mapping to content tables

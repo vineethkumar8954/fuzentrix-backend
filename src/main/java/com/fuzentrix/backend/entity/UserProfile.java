@@ -3,10 +3,13 @@ package com.fuzentrix.backend.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.UUID;
 
 @Entity
 @Table(name = "user_profiles")
@@ -18,84 +21,38 @@ import java.time.OffsetDateTime;
 public class UserProfile {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @Column(name = "user_id")
+    private UUID userId;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    @MapsId
+    @JoinColumn(name = "user_id")
     private User user;
 
-    @Column(name = "first_name", length = 100)
-    private String firstName;
+    @Column(name = "full_name", nullable = false, length = 255)
+    private String fullName;
 
-    @Column(name = "last_name", length = 100)
-    private String lastName;
+    @Column(name = "avatar_img_key", length = 255)
+    private String avatarImgKey;
 
-    @Column(name = "display_name", length = 150)
-    private String displayName;
-
-    @Column(name = "avatar_s3_key", columnDefinition = "TEXT")
-    private String avatarS3Key;
-
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 255)
     private String headline;
 
     @Column(columnDefinition = "TEXT")
     private String bio;
 
-    @Column(name = "date_of_birth")
-    private LocalDate dateOfBirth;
+    @Column(name = "mobile_number", length = 50)
+    private String mobileNumber;
 
-    @Column(columnDefinition = "TEXT")
-    private String gender;
-
-    @Column(name = "phone_number", length = 20)
-    private String phoneNumber;
-
-    @Column(name = "phone_verified")
-    @Builder.Default
-    private Boolean phoneVerified = false;
-
-    @Column(name = "address_line1", columnDefinition = "TEXT")
-    private String addressLine1;
-
-    @Column(name = "address_line2", columnDefinition = "TEXT")
-    private String addressLine2;
-
-    @Column(columnDefinition = "TEXT")
-    private String city;
-
-    @Column(columnDefinition = "TEXT")
-    private String state;
-
-    @Column(columnDefinition = "TEXT")
-    private String country;
-
-    @Column(name = "postal_code", length = 10)
-    private String postalCode;
-
-    @Column(name = "college_name", columnDefinition = "TEXT")
+    @Column(name = "college_name", length = 255)
     private String collegeName;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 255)
     private String degree;
 
-    @Column(name = "graduation_year")
-    private Short graduationYear;
-
-    @Column(name = "linkedin_url", columnDefinition = "TEXT")
-    private String linkedinUrl;
-
-    @Column(name = "github_url", columnDefinition = "TEXT")
-    private String githubUrl;
-
-    @Column(name = "website_url", columnDefinition = "TEXT")
-    private String websiteUrl;
-
-    // extended_data is a JSONB column — stored as String for now.
-    // Can be mapped to Map<String, Object> with a custom Hibernate type later if needed.
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "extended_data", columnDefinition = "jsonb")
-    private String extendedData;
+    private Map<String, Object> extendedData;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

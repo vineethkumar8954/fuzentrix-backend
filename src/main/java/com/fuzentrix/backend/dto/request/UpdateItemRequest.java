@@ -1,0 +1,42 @@
+package com.fuzentrix.backend.dto.request;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Schema(description = "Request body for updating a section item. itemType cannot be changed after creation.")
+public class UpdateItemRequest {
+
+    @NotBlank(message = "Title is required")
+    @Size(max = 255)
+    @Schema(description = "Item title", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String title;
+
+    @Schema(description = "Media asset ID — for VIDEO or RESOURCE (media file)")
+    private Long mediaAssetId;
+
+    @Schema(description = "External URL — for RESOURCE LINK type")
+    private String fileUrl;
+
+    @Schema(description = "Resource type string (PDF, LINK, DOCUMENT, ARCHIVE)")
+    private String resourceType;
+
+    @Schema(description = "Passing score percentage (0–100) — for QUIZ items")
+    private Integer passingScorePercentage;
+
+    @Schema(description = "Maximum number of attempts allowed — for QUIZ items")
+    private Integer maxAttempts;
+
+    @Schema(description = "Problem statement — for CODING_TASK items")
+    private String problemStatement;
+
+    @Schema(description = "Starter code template — for CODING_TASK items")
+    private String starterCode;
+
+    @Schema(description = "Expected output — for CODING_TASK items")
+    private String expectedOutput;
+}

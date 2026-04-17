@@ -22,9 +22,6 @@ public class VideoContent {
     @JoinColumn(name = "item_id", nullable = false, unique = true)
     private SectionItem item;
 
-    @Column(name = "s3_bucket")
-    private String s3Bucket;
-
     @Column(name = "s3_key")
     private String s3Key;
 

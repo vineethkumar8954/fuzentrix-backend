@@ -40,4 +40,8 @@ public class StudentQuizAttempt {
 
     @Column(name = "submitted_at")
     private OffsetDateTime submittedAt;
+
+    @Column(name = "is_final", nullable = false)
+    @Builder.Default
+    private Boolean isFinal = false;
 }

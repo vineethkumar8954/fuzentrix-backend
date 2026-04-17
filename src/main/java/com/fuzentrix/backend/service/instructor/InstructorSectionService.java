@@ -1,0 +1,139 @@
+package com.fuzentrix.backend.service.instructor;
+
+import com.fuzentrix.backend.dto.request.CreateSectionRequest;
+import com.fuzentrix.backend.dto.request.UpdateSectionRequest;
+import com.fuzentrix.backend.dto.response.SectionResponse;
+import com.fuzentrix.backend.entity.Course;
+import com.fuzentrix.backend.entity.CourseSection;
+import com.fuzentrix.backend.enums.PublishStatus;
+import com.fuzentrix.backend.exception.BadRequestException;
+import com.fuzentrix.backend.repository.CourseSectionRepository;
+import com.fuzentrix.backend.security.CourseAuthorizationHelper;
+import com.fuzentrix.backend.security.ResourceOwnershipValidator;
+import com.fuzentrix.backend.service.CourseContentGuard;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class InstructorSectionService {
+
+    private final CourseSectionRepository sectionRepository;
+    private final CourseAuthorizationHelper authHelper;
+    private final ResourceOwnershipValidator resourceValidator;
+    private final CourseContentGuard contentGuard;
+
+    @Transactional
+    public SectionResponse createSection(UUID courseId, CreateSectionRequest req, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        contentGuard.assertMutationAllowed(course);
+
+        int sortOrder = sectionRepository.findMaxSortOrderByCourseId(courseId) + 1;
+
+        CourseSection section = CourseSection.builder()
+                .course(course)
+                .title(req.getTitle())
+                .description(req.getDescription())
+                .sortOrder(sortOrder)
+                .status(PublishStatus.DRAFT)
+                .build();
+        section.setCreatedBy(userId);
+        section.setUpdatedBy(userId);
+
+        return toSectionResponse(sectionRepository.save(section));
+    }
+
+    @Transactional(readOnly = true)
+    public List<SectionResponse> listSections(UUID courseId, UUID userId) {
+        authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        return sectionRepository.findByCourseIdAndIsDeletedFalseOrderBySortOrderAsc(courseId)
+                .stream().map(this::toSectionResponse).toList();
+    }
+
+    @Transactional
+    public SectionResponse updateSection(UUID courseId, Long sectionId, UpdateSectionRequest req, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        CourseSection section = resourceValidator.validateSection(sectionId, courseId);
+        contentGuard.assertMutationAllowed(course);
+        contentGuard.assertSectionMutable(course, section);
+
+        section.setTitle(req.getTitle());
+        section.setDescription(req.getDescription());
+        section.setUpdatedBy(userId);
+
+        return toSectionResponse(sectionRepository.save(section));
+    }
+
+    @Transactional
+    public void deleteSection(UUID courseId, Long sectionId, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        CourseSection section = resourceValidator.validateSection(sectionId, courseId);
+        contentGuard.assertMutationAllowed(course);
+        contentGuard.assertSectionMutable(course, section);
+
+        section.setIsDeleted(true);
+        section.setUpdatedBy(userId);
+        section.getItems().forEach(item -> item.setIsDeleted(true));
+        sectionRepository.save(section);
+    }
+
+    @Transactional
+    public List<SectionResponse> reorderSections(UUID courseId, List<Long> sectionIds, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        contentGuard.assertMutationAllowed(course);
+
+        if (course.getStatus() == PublishStatus.PUBLISHED) {
+            throw new IllegalStateException("Cannot reorder sections on a published course");
+        }
+
+        if (sectionIds.size() != new HashSet<>(sectionIds).size()) {
+            throw new BadRequestException("Duplicate section IDs in reorder request");
+        }
+
+        List<CourseSection> existingSections =
+                sectionRepository.findByCourseIdAndIsDeletedFalseOrderBySortOrderAsc(courseId);
+
+        Set<Long> existingIds = new HashSet<>();
+        existingSections.forEach(s -> existingIds.add(s.getId()));
+
+        if (!new HashSet<>(sectionIds).equals(existingIds)) {
+            throw new BadRequestException("Must include all and only sections belonging to this course");
+        }
+
+        // Map each section by ID for O(1) lookup
+        java.util.Map<Long, CourseSection> sectionMap = new java.util.HashMap<>();
+        existingSections.forEach(s -> sectionMap.put(s.getId(), s));
+
+        List<CourseSection> reordered = new java.util.ArrayList<>();
+        for (int i = 0; i < sectionIds.size(); i++) {
+            CourseSection section = sectionMap.get(sectionIds.get(i));
+            section.setSortOrder(i + 1);
+            section.setUpdatedBy(userId);
+            reordered.add(section);
+        }
+
+        return sectionRepository.saveAll(reordered).stream().map(this::toSectionResponse).toList();
+    }
+
+    private SectionResponse toSectionResponse(CourseSection section) {
+        int itemCount = (int) section.getItems().stream()
+                .filter(i -> !i.getIsDeleted()).count();
+        int publishedItemCount = (int) section.getItems().stream()
+                .filter(i -> !i.getIsDeleted() && i.getStatus() == PublishStatus.PUBLISHED).count();
+        return SectionResponse.builder()
+                .id(section.getId())
+                .title(section.getTitle())
+                .description(section.getDescription())
+                .sortOrder(section.getSortOrder())
+                .status(section.getStatus().name())
+                .itemCount(itemCount)
+                .publishedItemCount(publishedItemCount)
+                .build();
+    }
+}

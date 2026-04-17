@@ -33,6 +33,9 @@ public class CourseSection extends BaseAuditEntity {
     @Column(nullable = false)
     private String title;
 
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
     @Column(name = "sort_order")
     private Integer sortOrder;
 

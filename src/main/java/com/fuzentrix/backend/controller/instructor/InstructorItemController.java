@@ -1,0 +1,140 @@
+package com.fuzentrix.backend.controller.instructor;
+
+import com.fuzentrix.backend.dto.common.ApiRequest;
+import com.fuzentrix.backend.dto.common.ApiResult;
+import com.fuzentrix.backend.dto.request.CreateItemRequest;
+import com.fuzentrix.backend.dto.request.ReorderItemsRequest;
+import com.fuzentrix.backend.dto.request.UpdateItemRequest;
+import com.fuzentrix.backend.dto.response.ItemDetailResponse;
+import com.fuzentrix.backend.dto.response.SectionItemResponse;
+import com.fuzentrix.backend.service.instructor.InstructorItemService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/instructor/courses/{courseId}")
+@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
+@RequiredArgsConstructor
+@Tag(name = "Instructor - Items", description = "Section item management (VIDEO, RESOURCE, QUIZ, CODING_TASK)")
+public class InstructorItemController {
+
+    private final InstructorItemService itemService;
+
+    // TODO: replace with JWT-extracted userId
+    private static final UUID CURRENT_USER_ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+
+    @Operation(summary = "Create an item",
+            description = "Creates a new item under a section and initialises the associated content row. " +
+                          "Set only the content fields relevant to the itemType.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Item created"),
+        @ApiResponse(responseCode = "400", description = "Validation error or media asset not ready"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
+        @ApiResponse(responseCode = "404", description = "Course, section, or media asset not found"),
+        @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
+    })
+    @PostMapping("/sections/{sectionId}/items")
+    public ResponseEntity<ApiResult<SectionItemResponse>> createItem(
+            @PathVariable UUID courseId,
+            @PathVariable Long sectionId,
+            @RequestBody @Valid ApiRequest<CreateItemRequest> request) {
+        SectionItemResponse data = itemService.createItem(courseId, sectionId, request.getInputData(), CURRENT_USER_ID);
+        return ResponseEntity.status(201)
+                .body(ApiResult.created(data).toBuilder()
+                        .requestToken(request.getRequestToken()).build());
+    }
+
+    @Operation(summary = "List items in a section", description = "Returns all non-deleted items ordered by sort order. No content payload included.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item list returned"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
+        @ApiResponse(responseCode = "404", description = "Course or section not found")
+    })
+    @GetMapping("/sections/{sectionId}/items")
+    public ResponseEntity<ApiResult<List<SectionItemResponse>>> listItems(
+            @PathVariable UUID courseId,
+            @PathVariable Long sectionId) {
+        List<SectionItemResponse> data = itemService.listItems(courseId, sectionId, CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
+    @Operation(summary = "Get item detail", description = "Returns full item detail including type-specific content fields.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item detail returned"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
+        @ApiResponse(responseCode = "404", description = "Course or item not found")
+    })
+    @GetMapping("/items/{itemId}")
+    public ResponseEntity<ApiResult<ItemDetailResponse>> getItem(
+            @PathVariable UUID courseId,
+            @PathVariable Long itemId) {
+        ItemDetailResponse data = itemService.getItem(courseId, itemId, CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
+    @Operation(summary = "Update an item",
+            description = "Updates item title and content fields. itemType cannot be changed. " +
+                          "Blocked if course is IN_REVIEW or the item's section is PUBLISHED on a PUBLISHED course.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item updated"),
+        @ApiResponse(responseCode = "400", description = "Validation error or media asset not ready"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
+        @ApiResponse(responseCode = "404", description = "Course, item, or media asset not found"),
+        @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
+    })
+    @PutMapping("/items/{itemId}")
+    public ResponseEntity<ApiResult<SectionItemResponse>> updateItem(
+            @PathVariable UUID courseId,
+            @PathVariable Long itemId,
+            @RequestBody @Valid ApiRequest<UpdateItemRequest> request) {
+        SectionItemResponse data = itemService.updateItem(courseId, itemId, request.getInputData(), CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
+                .requestToken(request.getRequestToken()).build());
+    }
+
+    @Operation(summary = "Delete an item", description = "Soft-deletes an item. Blocked if course is IN_REVIEW or section is PUBLISHED.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item deleted"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
+        @ApiResponse(responseCode = "404", description = "Course or item not found"),
+        @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
+    })
+    @DeleteMapping("/items/{itemId}")
+    public ResponseEntity<ApiResult<Void>> deleteItem(
+            @PathVariable UUID courseId,
+            @PathVariable Long itemId) {
+        itemService.deleteItem(courseId, itemId, CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.<Void>builder()
+                .success(true).statusCode(200).message("Item deleted").data(null).build());
+    }
+
+    @Operation(summary = "Reorder items in a section",
+            description = "Reassigns sort order based on the provided ordered list of item IDs. " +
+                          "Must include ALL and ONLY non-deleted item IDs. Blocked on PUBLISHED or IN_REVIEW courses.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Items reordered"),
+        @ApiResponse(responseCode = "400", description = "Duplicate IDs or missing/extra items"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
+        @ApiResponse(responseCode = "404", description = "Course not found"),
+        @ApiResponse(responseCode = "409", description = "Course is published or under review")
+    })
+    @PatchMapping("/sections/{sectionId}/items/reorder")
+    public ResponseEntity<ApiResult<List<SectionItemResponse>>> reorderItems(
+            @PathVariable UUID courseId,
+            @PathVariable Long sectionId,
+            @RequestBody @Valid ApiRequest<ReorderItemsRequest> request) {
+        List<SectionItemResponse> data = itemService.reorderItems(courseId, sectionId, request.getInputData().getItemIds(), CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
+                .requestToken(request.getRequestToken()).build());
+    }
+}

@@ -1,0 +1,167 @@
+package com.fuzentrix.backend.service.instructor;
+
+import com.fuzentrix.backend.dto.request.CreateCourseRequest;
+import com.fuzentrix.backend.dto.request.UpdateCourseRequest;
+import com.fuzentrix.backend.dto.response.CourseSectionOutlineResponse;
+import com.fuzentrix.backend.dto.response.CourseDetailResponse;
+import com.fuzentrix.backend.dto.response.CourseResponse;
+import com.fuzentrix.backend.entity.Course;
+import com.fuzentrix.backend.entity.User;
+import com.fuzentrix.backend.enums.PublishStatus;
+import com.fuzentrix.backend.enums.StatusAction;
+import com.fuzentrix.backend.exception.BadRequestException;
+import com.fuzentrix.backend.exception.ResourceNotFoundException;
+import com.fuzentrix.backend.repository.CourseSectionRepository;
+import com.fuzentrix.backend.repository.CourseRepository;
+import com.fuzentrix.backend.repository.SectionItemRepository;
+import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.security.CourseAuthorizationHelper;
+import com.fuzentrix.backend.security.PermissionResolver;
+import com.fuzentrix.backend.service.CourseStatusStateMachine;
+import com.fuzentrix.backend.util.S3KeyGenerator;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class InstructorCourseService {
+
+    private final CourseRepository courseRepository;
+    private final UserRepository userRepository;
+    private final CourseSectionRepository sectionRepository;
+    private final SectionItemRepository itemRepository;
+    private final PermissionResolver permissionResolver;
+    private final CourseAuthorizationHelper authHelper;
+    private final CourseStatusStateMachine stateMachine;
+    private final S3KeyGenerator s3KeyGenerator;
+
+    public CourseResponse createCourse(CreateCourseRequest req, UUID userId) {
+        if (!permissionResolver.hasPermission(userId, "COURSE_CREATE")) {
+            throw new AccessDeniedException("Missing permission: COURSE_CREATE");
+        }
+
+        User author = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        Course course = Course.builder()
+                .title(req.getTitle())
+                .description(req.getDescription())
+                .author(author)
+                .status(PublishStatus.DRAFT)
+                .build();
+        course.setCreatedBy(userId);
+        course.setUpdatedBy(userId);
+
+        return toCourseResponse(courseRepository.save(course));
+    }
+
+    public Page<CourseResponse> listCourses(UUID userId, PublishStatus status, Pageable pageable) {
+        if (pageable.getPageSize() > 100) {
+            throw new BadRequestException("Page size must not exceed 100");
+        }
+
+        Page<Course> page = (status != null)
+                ? courseRepository.findByAuthorIdAndStatusAndIsDeletedFalse(userId, status, pageable)
+                : courseRepository.findByAuthorIdAndIsDeletedFalse(userId, pageable);
+
+        return page.map(this::toCourseResponse);
+    }
+
+    public List<CourseResponse> searchCourses(UUID userId, String query) {
+        if (query == null || query.length() < 2 || query.length() > 100) {
+            throw new BadRequestException("Search query must be between 2 and 100 characters");
+        }
+        return courseRepository.searchInstructorCourses(userId, query)
+                .stream().map(this::toCourseResponse).toList();
+    }
+
+    public CourseDetailResponse getCourse(UUID courseId, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_UPDATE");
+        List<Object[]> rows = courseRepository.findCourseOutline(courseId);
+
+        List<CourseSectionOutlineResponse> sections = rows.stream().map(row ->
+            CourseSectionOutlineResponse.builder()
+                    .sectionId(((Number) row[0]).longValue())
+                    .title((String) row[1])
+                    .sortOrder(((Number) row[2]).intValue())
+                    .status((String) row[3])
+                    .itemCount(((Number) row[4]).longValue())
+                    .publishedItemCount(((Number) row[5]).longValue())
+                    .build()
+        ).toList();
+
+        return CourseDetailResponse.builder()
+                .id(course.getId())
+                .title(course.getTitle())
+                .description(course.getDescription())
+                .status(course.getStatus().name())
+                .thumbnailImgKey(course.getThumbnailImgKey())
+                .createdAt(course.getCreatedAt())
+                .sections(sections)
+                .build();
+    }
+
+    public CourseResponse updateCourse(UUID courseId, UpdateCourseRequest req, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_UPDATE");
+
+        if (course.getStatus() == PublishStatus.PUBLISHED || course.getStatus() == PublishStatus.IN_REVIEW) {
+            throw new IllegalStateException(
+                "Cannot update course in " + course.getStatus() + " status");
+        }
+
+        if (req.getThumbnailImgKey() != null) {
+            s3KeyGenerator.validateS3Key(req.getThumbnailImgKey(), courseId);
+        }
+
+        course.setTitle(req.getTitle());
+        course.setDescription(req.getDescription());
+        if (req.getThumbnailImgKey() != null) {
+            course.setThumbnailImgKey(req.getThumbnailImgKey());
+        }
+        course.setUpdatedBy(userId);
+
+        return toCourseResponse(courseRepository.save(course));
+    }
+
+    public void deleteCourse(UUID courseId, UUID userId) {
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_DELETE");
+        course.setIsDeleted(true);
+        course.setUpdatedBy(userId);
+        courseRepository.save(course);
+    }
+
+    @Transactional
+    public CourseResponse updateStatus(UUID courseId, StatusAction action, UUID userId) {
+        String requiredPermission = stateMachine.getRequiredPermission(action);
+        Course course = authHelper.authorizeCourseAccess(courseId, userId, requiredPermission);
+
+        PublishStatus newStatus = stateMachine.transition(course.getStatus(), action);
+        course.setStatus(newStatus);
+        course.setUpdatedBy(userId);
+
+        if (action == StatusAction.APPROVE) {
+            sectionRepository.updateStatusByCourseId(courseId, PublishStatus.PUBLISHED);
+            itemRepository.updateStatusByCourseId(courseId, PublishStatus.PUBLISHED);
+        }
+
+        return toCourseResponse(courseRepository.save(course));
+    }
+
+    private CourseResponse toCourseResponse(Course course) {
+        return CourseResponse.builder()
+                .id(course.getId())
+                .title(course.getTitle())
+                .description(course.getDescription())
+                .status(course.getStatus().name())
+                .thumbnailImgKey(course.getThumbnailImgKey())
+                .createdAt(course.getCreatedAt())
+                .build();
+    }
+}

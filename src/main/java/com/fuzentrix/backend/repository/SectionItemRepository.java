@@ -1,0 +1,28 @@
+package com.fuzentrix.backend.repository;
+
+import com.fuzentrix.backend.entity.SectionItem;
+import com.fuzentrix.backend.enums.PublishStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface SectionItemRepository extends JpaRepository<SectionItem, Long> {
+
+    // IDOR prevention — traverses section.course.id via JPA property navigation
+    Optional<SectionItem> findByIdAndSectionCourseIdAndIsDeletedFalse(Long id, UUID courseId);
+
+    List<SectionItem> findBySectionIdAndIsDeletedFalseOrderBySortOrderAsc(Long sectionId);
+
+    @Query("SELECT COALESCE(MAX(si.sortOrder), 0) FROM SectionItem si WHERE si.section.id = :sectionId AND si.isDeleted = false")
+    int findMaxSortOrderBySectionId(@Param("sectionId") Long sectionId);
+
+    // Bulk update — used by APPROVE transition to mark all items as PUBLISHED
+    @Modifying
+    @Query("UPDATE SectionItem si SET si.status = :status WHERE si.section.course.id = :courseId AND si.isDeleted = false")
+    void updateStatusByCourseId(@Param("courseId") UUID courseId, @Param("status") PublishStatus status);
+}

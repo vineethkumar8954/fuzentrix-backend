@@ -26,9 +26,6 @@ public class ResourceContent {
     @Column(name = "file_url")
     private String fileUrl;
 
-    @Column(name = "file_size_bytes")
-    private Long fileSizeBytes;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "resource_type")
     private ResourceType resourceType;

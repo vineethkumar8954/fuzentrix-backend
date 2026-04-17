@@ -1,0 +1,149 @@
+package com.fuzentrix.backend.controller.instructor;
+
+import com.fuzentrix.backend.dto.common.ApiRequest;
+import com.fuzentrix.backend.dto.common.ApiResult;
+import com.fuzentrix.backend.dto.request.CreateCourseRequest;
+import com.fuzentrix.backend.dto.request.StatusActionRequest;
+import com.fuzentrix.backend.dto.request.UpdateCourseRequest;
+import com.fuzentrix.backend.dto.response.CourseDetailResponse;
+import com.fuzentrix.backend.dto.response.CourseResponse;
+import com.fuzentrix.backend.enums.PublishStatus;
+import com.fuzentrix.backend.exception.BadRequestException;
+import com.fuzentrix.backend.service.instructor.InstructorCourseService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/instructor")
+@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
+@RequiredArgsConstructor
+@Tag(name = "Instructor - Courses", description = "Course lifecycle management for instructors")
+public class InstructorCourseController {
+
+    private final InstructorCourseService courseService;
+
+    // TODO: replace with JWT-extracted userId
+    private static final UUID CURRENT_USER_ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+
+    @Operation(summary = "Create a course", description = "Creates a new course in DRAFT status")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Course created"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions")
+    })
+    @PostMapping("/courses")
+    public ResponseEntity<ApiResult<CourseResponse>> createCourse(
+            @RequestBody @Valid ApiRequest<CreateCourseRequest> request) {
+        CourseResponse data = courseService.createCourse(request.getInputData(), CURRENT_USER_ID);
+        return ResponseEntity.status(201)
+                .body(ApiResult.created(data).toBuilder()
+                        .requestToken(request.getRequestToken()).build());
+    }
+
+    @Operation(summary = "List or search courses",
+            description = "Lists all courses for the instructor with optional status filter or full-text search. " +
+                          "Cannot combine 'search' and 'status' in the same request.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course list returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid parameters")
+    })
+    @GetMapping("/courses")
+    public ResponseEntity<ApiResult<?>> listCourses(
+            @Parameter(description = "Filter by publish status") @RequestParam(required = false) PublishStatus status,
+            @Parameter(description = "Full-text search query (2–100 chars)") @RequestParam(required = false) String search,
+            @Parameter(description = "Page number (0-based)") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Page size (max 100)") @RequestParam(defaultValue = "20") int size) {
+
+        if (search != null && status != null) {
+            throw new BadRequestException("Cannot combine search and status filter");
+        }
+
+        if (search != null) {
+            List<CourseResponse> results = courseService.searchCourses(CURRENT_USER_ID, search);
+            return ResponseEntity.ok(ApiResult.ok(results));
+        }
+
+        PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Page<CourseResponse> results = courseService.listCourses(CURRENT_USER_ID, status, pageable);
+        return ResponseEntity.ok(ApiResult.ok(results));
+    }
+
+    @Operation(summary = "Get course detail", description = "Returns full course detail including section outline with item counts")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course detail returned"),
+        @ApiResponse(responseCode = "403", description = "Not authorized for this course"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
+    @GetMapping("/courses/{courseId}")
+    public ResponseEntity<ApiResult<CourseDetailResponse>> getCourse(
+            @PathVariable UUID courseId) {
+        CourseDetailResponse data = courseService.getCourse(courseId, CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
+    @Operation(summary = "Update course", description = "Updates course metadata. Blocked if course is IN_REVIEW or PUBLISHED.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course updated"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "403", description = "Not authorized"),
+        @ApiResponse(responseCode = "404", description = "Course not found"),
+        @ApiResponse(responseCode = "409", description = "Cannot update course in current status")
+    })
+    @PutMapping("/courses/{courseId}")
+    public ResponseEntity<ApiResult<CourseResponse>> updateCourse(
+            @PathVariable UUID courseId,
+            @RequestBody @Valid ApiRequest<UpdateCourseRequest> request) {
+        CourseResponse data = courseService.updateCourse(courseId, request.getInputData(), CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
+                .requestToken(request.getRequestToken()).build());
+    }
+
+    @Operation(summary = "Delete course", description = "Soft-deletes a course (sets is_deleted = true)")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course deleted"),
+        @ApiResponse(responseCode = "403", description = "Not authorized"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
+    @DeleteMapping("/courses/{courseId}")
+    public ResponseEntity<ApiResult<Void>> deleteCourse(
+            @PathVariable UUID courseId) {
+        courseService.deleteCourse(courseId, CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.<Void>builder()
+                .success(true).statusCode(200).message("Course deleted").data(null).build());
+    }
+
+    @Operation(summary = "Update course status",
+            description = "Performs a status transition on the course via the state machine. " +
+                          "Valid transitions: DRAFT→IN_REVIEW (SUBMIT_FOR_REVIEW), " +
+                          "IN_REVIEW→PUBLISHED (APPROVE), IN_REVIEW→NEEDS_REVISION (REQUEST_REVISION), " +
+                          "PUBLISHED→DRAFT (UNPUBLISH, admin only).")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Status updated"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions for this action"),
+        @ApiResponse(responseCode = "404", description = "Course not found"),
+        @ApiResponse(responseCode = "409", description = "Transition not allowed from current status")
+    })
+    @PatchMapping("/courses/{courseId}/status")
+    public ResponseEntity<ApiResult<CourseResponse>> updateStatus(
+            @PathVariable UUID courseId,
+            @RequestBody @Valid ApiRequest<StatusActionRequest> request) {
+        CourseResponse data = courseService.updateStatus(courseId, request.getInputData().getAction(), CURRENT_USER_ID);
+        return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
+                .requestToken(request.getRequestToken()).build());
+    }
+}

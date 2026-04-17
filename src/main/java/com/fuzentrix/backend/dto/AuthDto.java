@@ -31,6 +31,10 @@ public class AuthDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class RegisterRequest {
+        @NotBlank(message = "Full Name is required")
+        @Size(max = 255, message = "Full Name cannot exceed 255 characters")
+        private String fullName;
+
         // @Pattern covers format validation; @Email is redundant and removed.
         @NotBlank(message = "Email is required")
         @Pattern(

@@ -4,6 +4,7 @@ import com.fuzentrix.backend.entity.UserSession;
 import com.fuzentrix.backend.repository.UserSessionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,9 @@ public class SessionCleanupService {
 
     private final UserSessionRepository sessionRepository;
 
+    @Value("${app.session.cleanup.scheduled.enabled:false}")
+    private boolean scheduledCleanupEnabled;
+
     /**
      * Runs weekly (every Sunday at 02:00) when enabled via
      * {@code app.session.cleanup.scheduled.enabled=true}.
@@ -39,7 +43,7 @@ public class SessionCleanupService {
     )
     @Transactional
     public void purgeExpiredAndRevokedSessions() {
-        if (!isScheduledCleanupEnabled()) {
+        if (!scheduledCleanupEnabled) {
             return;
         }
 
@@ -47,15 +51,5 @@ public class SessionCleanupService {
         log.info("Running scheduled session cleanup job at {}", now);
         sessionRepository.deleteAllExpiredOrRevokedSessions(now);
         log.info("Scheduled session cleanup complete.");
-    }
-
-    /**
-     * Reads the enabled flag at runtime so no restart is needed to toggle it
-     * (when using a config server or env var refresh).
-     */
-    private boolean isScheduledCleanupEnabled() {
-        String enabled = System.getProperty("app.session.cleanup.scheduled.enabled",
-                System.getenv().getOrDefault("APP_SESSION_CLEANUP_ENABLED", "false"));
-        return Boolean.parseBoolean(enabled);
     }
 }

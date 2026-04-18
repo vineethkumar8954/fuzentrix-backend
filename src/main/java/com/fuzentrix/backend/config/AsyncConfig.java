@@ -14,9 +14,9 @@ public class AsyncConfig {
     @Bean("mediaUploadExecutor")
     public Executor mediaUploadExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(5);
-        executor.setQueueCapacity(25);
+        executor.setCorePoolSize(10);
+        executor.setMaxPoolSize(25);
+        executor.setQueueCapacity(200);
         executor.setThreadNamePrefix("media-upload-");
         executor.initialize();
         return executor;

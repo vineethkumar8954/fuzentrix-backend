@@ -7,7 +7,9 @@ import com.fuzentrix.backend.entity.Course;
 import com.fuzentrix.backend.entity.CourseSection;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
+import java.time.OffsetDateTime;
 import com.fuzentrix.backend.repository.CourseSectionRepository;
+import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
 import com.fuzentrix.backend.service.CourseContentGuard;
@@ -25,6 +27,7 @@ import java.util.UUID;
 public class InstructorSectionService {
 
     private final CourseSectionRepository sectionRepository;
+    private final SectionItemRepository itemRepository;
     private final CourseAuthorizationHelper authHelper;
     private final ResourceOwnershipValidator resourceValidator;
     private final CourseContentGuard contentGuard;
@@ -77,9 +80,16 @@ public class InstructorSectionService {
         contentGuard.assertMutationAllowed(course);
         contentGuard.assertSectionMutable(course, section);
 
+        OffsetDateTime now = OffsetDateTime.now();
         section.setIsDeleted(true);
         section.setUpdatedBy(userId);
-        section.getItems().forEach(item -> item.setIsDeleted(true));
+        section.setDeletedAt(now);
+        section.setDeletedBy(userId);
+        section.getItems().forEach(item -> {
+            item.setIsDeleted(true);
+            item.setDeletedAt(now);
+            item.setDeletedBy(userId);
+        });
         sectionRepository.save(section);
     }
 
@@ -122,10 +132,9 @@ public class InstructorSectionService {
     }
 
     private SectionResponse toSectionResponse(CourseSection section) {
-        int itemCount = (int) section.getItems().stream()
-                .filter(i -> !i.getIsDeleted()).count();
-        int publishedItemCount = (int) section.getItems().stream()
-                .filter(i -> !i.getIsDeleted() && i.getStatus() == PublishStatus.PUBLISHED).count();
+        int itemCount = (int) itemRepository.countNonDeletedBySectionId(section.getId());
+        int publishedItemCount = (int) itemRepository.countNonDeletedBySectionIdAndStatus(
+                section.getId(), PublishStatus.PUBLISHED);
         return SectionResponse.builder()
                 .id(section.getId())
                 .title(section.getTitle())

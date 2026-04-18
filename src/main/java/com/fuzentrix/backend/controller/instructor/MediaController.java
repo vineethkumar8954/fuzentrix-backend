@@ -141,6 +141,8 @@ public class MediaController {
         authHelper.authorizeCourseAccess(courseId, currentUser.getId(), "MEDIA_UPLOAD");
         MediaAsset asset = resourceValidator.validateMedia(mediaId, courseId);
         asset.setIsDeleted(true);
+        asset.setDeletedAt(java.time.OffsetDateTime.now());
+        asset.setDeletedBy(currentUser.getId());
         mediaAssetRepository.save(asset);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Media asset deleted").data(null).build());

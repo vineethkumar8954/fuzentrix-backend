@@ -10,6 +10,7 @@ import com.fuzentrix.backend.enums.ResourceType;
 import com.fuzentrix.backend.enums.UploadStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
+import java.time.OffsetDateTime;
 import com.fuzentrix.backend.repository.*;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
@@ -99,6 +100,8 @@ public class InstructorItemService {
 
         item.setIsDeleted(true);
         item.setUpdatedBy(userId);
+        item.setDeletedAt(OffsetDateTime.now());
+        item.setDeletedBy(userId);
         itemRepository.save(item);
     }
 

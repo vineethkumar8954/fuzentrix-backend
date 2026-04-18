@@ -49,9 +49,9 @@ public class FileValidator {
             throw new BadRequestException("File type not allowed: " + declaredMime);
         }
 
-        // Magic-byte detection — verify actual content matches declared MIME
+        // Magic-byte detection — use getBytes() so the stream remains available for callers after validation
         try {
-            String detectedMime = tika.detect(file.getInputStream(), originalFilename);
+            String detectedMime = tika.detect(file.getBytes(), originalFilename);
             if (!detectedMime.equals(declaredMime)) {
                 throw new BadRequestException(
                     "File content does not match declared type (declared: "

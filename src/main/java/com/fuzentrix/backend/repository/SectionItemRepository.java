@@ -25,4 +25,10 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
     @Modifying
     @Query("UPDATE SectionItem si SET si.status = :status WHERE si.section.course.id = :courseId AND si.isDeleted = false")
     void updateStatusByCourseId(@Param("courseId") UUID courseId, @Param("status") PublishStatus status);
+
+    @Query("SELECT COUNT(si) FROM SectionItem si WHERE si.section.id = :sectionId AND si.isDeleted = false")
+    long countNonDeletedBySectionId(@Param("sectionId") Long sectionId);
+
+    @Query("SELECT COUNT(si) FROM SectionItem si WHERE si.section.id = :sectionId AND si.isDeleted = false AND si.status = :status")
+    long countNonDeletedBySectionIdAndStatus(@Param("sectionId") Long sectionId, @Param("status") PublishStatus status);
 }

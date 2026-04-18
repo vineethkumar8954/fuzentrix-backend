@@ -57,11 +57,8 @@ public class InstructorQuizService {
                 .build();
         QuizQuestion savedQuestion = questionRepository.save(question);
 
-        saveOptions(savedQuestion, req.getOptions(), courseId);
-
-        // Reload to get persisted options
-        return toQuizQuestionResponse(questionRepository.findById(savedQuestion.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Question not found")));
+        List<QuestionOption> savedOptions = saveOptions(savedQuestion, req.getOptions(), courseId);
+        return toQuizQuestionResponse(savedQuestion, savedOptions);
     }
 
     @Transactional
@@ -152,20 +149,22 @@ public class InstructorQuizService {
         return new GuardResult(course, item, quiz);
     }
 
-    private void saveOptions(QuizQuestion question, List<QuestionOptionRequest> options, UUID courseId) {
-        if (options == null) return;
+    private List<QuestionOption> saveOptions(QuizQuestion question, List<QuestionOptionRequest> options, UUID courseId) {
+        if (options == null) return List.of();
+        List<QuestionOption> saved = new ArrayList<>();
         for (QuestionOptionRequest opt : options) {
             if (opt.getAttachedImageS3Key() != null) {
                 s3KeyGenerator.validateS3Key(opt.getAttachedImageS3Key(), courseId);
             }
-            optionRepository.save(QuestionOption.builder()
+            saved.add(optionRepository.save(QuestionOption.builder()
                     .question(question)
                     .optionText(opt.getOptionText())
                     .isCorrect(opt.getIsCorrect())
                     .explanation(opt.getExplanation())
                     .attachedImageS3Key(opt.getAttachedImageS3Key())
-                    .build());
+                    .build()));
         }
+        return saved;
     }
 
     private void validateOptions(QuestionType type, List<QuestionOptionRequest> options) {
@@ -197,6 +196,27 @@ public class InstructorQuizService {
             }
             default -> { /* SHORT_ANSWER handled above */ }
         }
+    }
+
+    private QuizQuestionResponse toQuizQuestionResponse(QuizQuestion question, List<QuestionOption> options) {
+        List<QuestionOptionResponse> optionResponses = options.stream()
+                .map(o -> QuestionOptionResponse.builder()
+                        .id(o.getId())
+                        .optionText(o.getOptionText())
+                        .isCorrect(o.getIsCorrect())
+                        .explanation(o.getExplanation())
+                        .attachedImageS3Key(o.getAttachedImageS3Key())
+                        .build())
+                .toList();
+        return QuizQuestionResponse.builder()
+                .id(question.getId())
+                .questionText(question.getQuestionText())
+                .questionType(question.getQuestionType().name())
+                .points(question.getPoints())
+                .sortOrder(question.getSortOrder())
+                .attachedImageS3Key(question.getAttachedImageS3Key())
+                .options(optionResponses)
+                .build();
     }
 
     private QuizQuestionResponse toQuizQuestionResponse(QuizQuestion question) {

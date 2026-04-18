@@ -70,6 +70,8 @@ CREATE TABLE media_assets (
     upload_status       upload_status NOT NULL DEFAULT 'PROCESSING',
     failure_reason      TEXT,
     is_deleted          BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at          TIMESTAMPTZ,
+    deleted_by          UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at          TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -96,3 +98,14 @@ ALTER TABLE section_items
 
 -- Fix 5: missing description column on permissions
 ALTER TABLE permissions ADD COLUMN description TEXT;
+
+
+-- Fix 6: soft-delete audit columns — track when and by whom a record was deleted
+ALTER TABLE courses         ADD COLUMN deleted_at TIMESTAMPTZ;
+ALTER TABLE courses         ADD COLUMN deleted_by UUID REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE course_sections ADD COLUMN deleted_at TIMESTAMPTZ;
+ALTER TABLE course_sections ADD COLUMN deleted_by UUID REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE section_items   ADD COLUMN deleted_at TIMESTAMPTZ;
+ALTER TABLE section_items   ADD COLUMN deleted_by UUID REFERENCES users(id) ON DELETE SET NULL;

@@ -11,6 +11,7 @@ import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.StatusAction;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
+import java.time.OffsetDateTime;
 import com.fuzentrix.backend.repository.CourseSectionRepository;
 import com.fuzentrix.backend.repository.CourseRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
@@ -42,6 +43,7 @@ public class InstructorCourseService {
     private final CourseStatusStateMachine stateMachine;
     private final S3KeyGenerator s3KeyGenerator;
 
+    @Transactional
     public CourseResponse createCourse(CreateCourseRequest req, UUID userId) {
         if (!permissionResolver.hasPermission(userId, "COURSE_CREATE")) {
             throw new AccessDeniedException("Missing permission: COURSE_CREATE");
@@ -130,10 +132,13 @@ public class InstructorCourseService {
         return toCourseResponse(courseRepository.save(course));
     }
 
+    @Transactional
     public void deleteCourse(UUID courseId, UUID userId) {
         Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_DELETE");
         course.setIsDeleted(true);
         course.setUpdatedBy(userId);
+        course.setDeletedAt(OffsetDateTime.now());
+        course.setDeletedBy(userId);
         courseRepository.save(course);
     }
 

@@ -64,6 +64,7 @@ public class InstructorCourseService {
         return toCourseResponse(courseRepository.save(course));
     }
 
+    @Transactional(readOnly = true)
     public Page<CourseResponse> listCourses(UUID userId, PublishStatus status, Pageable pageable) {
         if (pageable.getPageSize() > 100) {
             throw new BadRequestException("Page size must not exceed 100");
@@ -76,6 +77,7 @@ public class InstructorCourseService {
         return page.map(this::toCourseResponse);
     }
 
+    @Transactional(readOnly = true)
     public List<CourseResponse> searchCourses(UUID userId, String query) {
         if (query == null || query.length() < 2 || query.length() > 100) {
             throw new BadRequestException("Search query must be between 2 and 100 characters");
@@ -84,6 +86,7 @@ public class InstructorCourseService {
                 .stream().map(this::toCourseResponse).toList();
     }
 
+    @Transactional(readOnly = true)
     public CourseDetailResponse getCourse(UUID courseId, UUID userId) {
         Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_UPDATE");
         List<Object[]> rows = courseRepository.findCourseOutline(courseId);

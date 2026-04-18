@@ -108,6 +108,7 @@ public class InstructorItemService {
     @Transactional
     public List<SectionItemResponse> reorderItems(UUID courseId, Long sectionId, List<Long> itemIds, UUID userId) {
         Course course = authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        resourceValidator.validateSection(sectionId, courseId);
         contentGuard.assertMutationAllowed(course);
 
         if (course.getStatus() == PublishStatus.PUBLISHED) {

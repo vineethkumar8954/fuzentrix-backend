@@ -12,6 +12,11 @@ import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 @Service
 @Slf4j
 public class MediaUploadService {
@@ -33,22 +38,23 @@ public class MediaUploadService {
      * Entry point called by the controller after saving the media_assets row.
      * Dispatches to the thread pool via @Async, then calls self.uploadWithRetry()
      * through the proxy so @Retryable is active inside the async thread.
+     * The temp file is always deleted in the finally block regardless of outcome.
      *
      * @param mediaAssetId  the already-persisted media_assets row ID
-     * @param fileBytes     copy of the file content (MultipartFile bytes copied before this call)
+     * @param tempFile      temp file on disk — avoids holding the entire file in heap
      * @param s3Key         the generated S3 key
      * @param contentType   validated MIME type
      * @param fileSize      file size in bytes
      */
     @Async("mediaUploadExecutor")
-    public void processUpload(Long mediaAssetId, byte[] fileBytes, String s3Key,
+    public void processUpload(Long mediaAssetId, Path tempFile, String s3Key,
                               String contentType, long fileSize) {
         try {
-            self.uploadWithRetry(mediaAssetId, fileBytes, s3Key, contentType, fileSize);
+            self.uploadWithRetry(mediaAssetId, tempFile, s3Key, contentType, fileSize);
         } catch (Exception e) {
-            // @Recover on uploadWithRetry handles persistent failures after retries.
-            // This catch is a last-resort safety net for unexpected errors not caught by @Recover.
             log.error("Unexpected error in processUpload for asset {}: {}", mediaAssetId, e.getMessage(), e);
+        } finally {
+            try { Files.deleteIfExists(tempFile); } catch (IOException ignored) {}
         }
     }
 
@@ -62,9 +68,11 @@ public class MediaUploadService {
      */
     @Retryable(retryFor = Exception.class, maxAttempts = 3,
                backoff = @Backoff(delay = 2000, multiplier = 2))
-    public void uploadWithRetry(Long mediaAssetId, byte[] fileBytes, String s3Key,
-                                String contentType, long fileSize) {
-        storageService.uploadBytes(s3Key, fileBytes, contentType);
+    public void uploadWithRetry(Long mediaAssetId, Path tempFile, String s3Key,
+                                String contentType, long fileSize) throws IOException {
+        try (InputStream stream = Files.newInputStream(tempFile)) {
+            storageService.uploadStream(s3Key, stream, fileSize, contentType);
+        }
 
         MediaAsset asset = mediaAssetRepository.findById(mediaAssetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
@@ -81,7 +89,7 @@ public class MediaUploadService {
      * Signature must match uploadWithRetry — same parameters, plus the exception as first param.
      */
     @Recover
-    public void handleUploadFailure(Exception e, Long mediaAssetId, byte[] fileBytes,
+    public void handleUploadFailure(Exception e, Long mediaAssetId, Path tempFile,
                                     String s3Key, String contentType, long fileSize) {
         log.error("Upload permanently failed for media asset {} after 3 attempts: {}",
                   mediaAssetId, e.getMessage(), e);

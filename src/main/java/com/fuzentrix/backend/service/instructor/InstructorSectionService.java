@@ -17,10 +17,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -55,8 +58,9 @@ public class InstructorSectionService {
     @Transactional(readOnly = true)
     public List<SectionResponse> listSections(UUID courseId, UUID userId) {
         authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
-        return sectionRepository.findByCourseIdAndIsDeletedFalseOrderBySortOrderAsc(courseId)
-                .stream().map(this::toSectionResponse).toList();
+        List<CourseSection> sections = sectionRepository.findByCourseIdAndIsDeletedFalseOrderBySortOrderAsc(courseId);
+        Map<Long, long[]> counts = loadItemCounts(courseId);
+        return sections.stream().map(s -> toSectionResponse(s, counts)).toList();
     }
 
     @Transactional
@@ -81,15 +85,12 @@ public class InstructorSectionService {
         contentGuard.assertSectionMutable(course, section);
 
         OffsetDateTime now = OffsetDateTime.now();
+        itemRepository.softDeleteBySectionId(sectionId, now, userId);
+
         section.setIsDeleted(true);
         section.setUpdatedBy(userId);
         section.setDeletedAt(now);
         section.setDeletedBy(userId);
-        section.getItems().forEach(item -> {
-            item.setIsDeleted(true);
-            item.setDeletedAt(now);
-            item.setDeletedBy(userId);
-        });
         sectionRepository.save(section);
     }
 
@@ -116,8 +117,7 @@ public class InstructorSectionService {
             throw new BadRequestException("Must include all and only sections belonging to this course");
         }
 
-        // Map each section by ID for O(1) lookup
-        java.util.Map<Long, CourseSection> sectionMap = new java.util.HashMap<>();
+        Map<Long, CourseSection> sectionMap = new HashMap<>();
         existingSections.forEach(s -> sectionMap.put(s.getId(), s));
 
         List<CourseSection> reordered = new java.util.ArrayList<>();
@@ -128,9 +128,36 @@ public class InstructorSectionService {
             reordered.add(section);
         }
 
-        return sectionRepository.saveAll(reordered).stream().map(this::toSectionResponse).toList();
+        Map<Long, long[]> counts = loadItemCounts(courseId);
+        return sectionRepository.saveAll(reordered).stream()
+                .map(s -> toSectionResponse(s, counts)).toList();
     }
 
+    // Loads [totalItems, publishedItems] per section in a single query.
+    private Map<Long, long[]> loadItemCounts(UUID courseId) {
+        return sectionRepository.countItemsByCourseId(courseId, PublishStatus.PUBLISHED)
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> new long[]{((Number) row[1]).longValue(), ((Number) row[2]).longValue()}
+                ));
+    }
+
+    // Used for list/reorder responses where counts are batch-loaded.
+    private SectionResponse toSectionResponse(CourseSection section, Map<Long, long[]> counts) {
+        long[] c = counts.getOrDefault(section.getId(), new long[]{0L, 0L});
+        return SectionResponse.builder()
+                .id(section.getId())
+                .title(section.getTitle())
+                .description(section.getDescription())
+                .sortOrder(section.getSortOrder())
+                .status(section.getStatus().name())
+                .itemCount((int) c[0])
+                .publishedItemCount((int) c[1])
+                .build();
+    }
+
+    // Used for single-section returns (create, update) — 2 queries is acceptable here.
     private SectionResponse toSectionResponse(CourseSection section) {
         int itemCount = (int) itemRepository.countNonDeletedBySectionId(section.getId());
         int publishedItemCount = (int) itemRepository.countNonDeletedBySectionIdAndStatus(

@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/instructor/courses/{courseId}/sections")
+@RequestMapping("/api/instructor/courses/{courseId}/sections")
 @PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Sections", description = "Section management within a course")

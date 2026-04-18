@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/instructor/courses/{courseId}")
+@RequestMapping("/api/instructor/courses/{courseId}")
 @PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Items", description = "Section item management (VIDEO, RESOURCE, QUIZ, CODING_TASK)")

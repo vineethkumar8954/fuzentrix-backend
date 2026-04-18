@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,4 +32,11 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
 
     @Query("SELECT COUNT(si) FROM SectionItem si WHERE si.section.id = :sectionId AND si.isDeleted = false AND si.status = :status")
     long countNonDeletedBySectionIdAndStatus(@Param("sectionId") Long sectionId, @Param("status") PublishStatus status);
+
+    @Modifying
+    @Query("UPDATE SectionItem si SET si.isDeleted = true, si.deletedAt = :now, si.deletedBy = :userId " +
+           "WHERE si.section.id = :sectionId AND si.isDeleted = false")
+    void softDeleteBySectionId(@Param("sectionId") Long sectionId,
+                                @Param("now") OffsetDateTime now,
+                                @Param("userId") UUID userId);
 }

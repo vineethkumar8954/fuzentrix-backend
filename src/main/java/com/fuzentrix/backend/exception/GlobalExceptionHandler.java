@@ -2,6 +2,7 @@ package com.fuzentrix.backend.exception;
 
 import com.fuzentrix.backend.dto.common.ApiResult;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -77,6 +78,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<Void>> handleConflict(IllegalStateException ex) {
         return ResponseEntity.status(409)
                 .body(ApiResult.error(409, ex.getMessage()));
+    }
+
+    @ExceptionHandler(TaskRejectedException.class)
+    public ResponseEntity<ApiResult<Void>> handleUploadQueueFull(TaskRejectedException ex) {
+        log.warn("Upload executor queue full: {}", ex.getMessage());
+        return ResponseEntity.status(503)
+                .body(ApiResult.error(503, "Upload service is busy — try again later"));
     }
 
     @ExceptionHandler(Exception.class)

@@ -28,11 +28,13 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/instructor/courses/{courseId}")
+@RequestMapping("/api/instructor/courses/{courseId}")
 @PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Media", description = "Media library and quiz image upload")
@@ -74,14 +76,15 @@ public class MediaController {
                 .build();
         asset = mediaAssetRepository.save(asset);
 
-        byte[] fileBytes;
+        Path tempFile;
         try {
-            fileBytes = file.getBytes();
+            tempFile = Files.createTempFile("media-upload-", "-" + asset.getId());
+            file.transferTo(tempFile);
         } catch (IOException e) {
             throw new BadRequestException("Unable to read uploaded file");
         }
 
-        mediaUploadService.processUpload(asset.getId(), fileBytes, s3Key,
+        mediaUploadService.processUpload(asset.getId(), tempFile, s3Key,
                 file.getContentType(), file.getSize());
 
         MediaUploadAcceptedResponse data = MediaUploadAcceptedResponse.builder()

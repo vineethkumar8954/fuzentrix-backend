@@ -26,4 +26,15 @@ public interface CourseSectionRepository extends JpaRepository<CourseSection, Lo
     @Modifying
     @Query("UPDATE CourseSection cs SET cs.status = :status WHERE cs.course.id = :courseId AND cs.isDeleted = false")
     void updateStatusByCourseId(@Param("courseId") UUID courseId, @Param("status") PublishStatus status);
+
+    // Returns [sectionId, totalItemCount, publishedItemCount] for every non-deleted section in the course.
+    // Single query replaces the N×2 per-section count calls.
+    @Query("SELECT s.id, " +
+           "SUM(CASE WHEN i IS NOT NULL AND i.isDeleted = false THEN 1 ELSE 0 END), " +
+           "SUM(CASE WHEN i IS NOT NULL AND i.isDeleted = false AND i.status = :published THEN 1 ELSE 0 END) " +
+           "FROM CourseSection s LEFT JOIN s.items i " +
+           "WHERE s.course.id = :courseId AND s.isDeleted = false " +
+           "GROUP BY s.id")
+    List<Object[]> countItemsByCourseId(@Param("courseId") UUID courseId,
+                                         @Param("published") PublishStatus published);
 }

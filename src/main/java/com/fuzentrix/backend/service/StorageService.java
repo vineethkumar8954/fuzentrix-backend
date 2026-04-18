@@ -9,4 +9,6 @@ package com.fuzentrix.backend.service;
  */
 public interface StorageService {
     void uploadBytes(String key, byte[] bytes, String contentType);
+    void uploadStream(String key, java.io.InputStream stream, long size, String contentType);
+    String getPresignedUrl(String key);
 }

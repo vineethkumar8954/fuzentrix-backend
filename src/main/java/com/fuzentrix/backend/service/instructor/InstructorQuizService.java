@@ -112,7 +112,7 @@ public class InstructorQuizService {
             throw new BadRequestException("Duplicate question IDs in reorder request");
         }
 
-        List<QuizQuestion> existing = questionRepository.findByQuizIdOrderBySortOrderAsc(quiz.getId());
+        List<QuizQuestion> existing = questionRepository.findByQuizIdWithOptions(quiz.getId());
         Set<Long> existingIds = new HashSet<>();
         existing.forEach(q -> existingIds.add(q.getId()));
 

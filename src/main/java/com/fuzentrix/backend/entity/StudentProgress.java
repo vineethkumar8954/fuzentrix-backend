@@ -4,6 +4,8 @@ import com.fuzentrix.backend.enums.ProgressStatus;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -33,6 +35,7 @@ public class StudentProgress {
     private SectionItem item;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Builder.Default
     private ProgressStatus status = ProgressStatus.NOT_STARTED;
 

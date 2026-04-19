@@ -6,6 +6,7 @@ import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Recover;
 import org.springframework.retry.annotation.Retryable;
@@ -26,6 +27,7 @@ public class MediaUploadService {
 
     // Self-injection: forces calls to uploadWithRetry() to go through the Spring proxy,
     // so the @Retryable AOP interceptor is active on the background thread.
+    @Lazy
     @Autowired
     private MediaUploadService self;
 

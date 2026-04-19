@@ -11,7 +11,7 @@ public interface RolePermissionRepository extends JpaRepository<Role, Long> {
 
     // Checks if any role assigned to the user grants the named permission
     @Query("""
-        SELECT COUNT(rp) > 0
+        SELECT COUNT(p) > 0
         FROM User u
         JOIN u.roles r
         JOIN r.permissions p

@@ -23,22 +23,6 @@ CREATE TABLE student_answers (
 CREATE INDEX idx_student_answers_attempt_id ON student_answers(attempt_id);
 
 
--- 3: Only recompute tsvector when title or description change
-DROP TRIGGER IF EXISTS courses_search_trigger ON courses;
-
-CREATE TRIGGER courses_search_trigger
-    BEFORE INSERT OR UPDATE ON courses
-    FOR EACH ROW
-    WHEN (
-        pg_trigger_depth() = 0
-        AND (
-            TG_OP = 'INSERT'
-            OR NEW.title IS DISTINCT FROM OLD.title
-            OR NEW.description IS DISTINCT FROM OLD.description
-        )
-    )
-    EXECUTE FUNCTION update_search_vector();
-
 
 -- 4: S3 keys and URLs can exceed 255 chars — widen to TEXT
 ALTER TABLE courses           ALTER COLUMN thumbnail_img_key     TYPE TEXT;

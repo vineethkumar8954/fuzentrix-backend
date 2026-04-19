@@ -33,7 +33,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
-@RestController
+@RestController("instructorMediaController")
 @RequestMapping("/api/instructor/courses/{courseId}")
 @PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor

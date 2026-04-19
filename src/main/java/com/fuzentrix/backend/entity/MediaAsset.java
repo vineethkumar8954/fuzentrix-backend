@@ -4,6 +4,8 @@ import com.fuzentrix.backend.enums.UploadStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -43,6 +45,7 @@ public class MediaAsset {
     private Integer durationSeconds;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "upload_status", nullable = false)
     @Builder.Default
     private UploadStatus uploadStatus = UploadStatus.PROCESSING;

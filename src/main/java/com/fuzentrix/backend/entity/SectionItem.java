@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "section_items")
@@ -33,6 +35,7 @@ public class SectionItem extends BaseAuditEntity {
 
     @NotNull
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "item_type", nullable = false)
     private ItemType itemType;
 
@@ -40,6 +43,7 @@ public class SectionItem extends BaseAuditEntity {
     private Integer sortOrder;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Builder.Default
     private PublishStatus status = PublishStatus.DRAFT;
 

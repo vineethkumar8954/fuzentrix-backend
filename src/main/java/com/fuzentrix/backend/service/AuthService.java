@@ -9,6 +9,7 @@ import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.repository.UserSessionRepository;
+import com.fuzentrix.backend.service.UserProfileService;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.JwtService;
 import com.fuzentrix.backend.security.TokenHashUtil;
@@ -39,6 +40,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
+    private final UserProfileService userProfileService;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
@@ -96,6 +98,7 @@ public class AuthService {
         user.getRoles().add(studentRole);
 
         userRepository.save(user);
+        userProfileService.createProfile(user, request.getFullName());
     }
 
     @Transactional

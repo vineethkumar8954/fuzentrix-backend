@@ -17,19 +17,19 @@ import com.fuzentrix.backend.repository.CourseRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
-import com.fuzentrix.backend.security.PermissionResolver;
 import com.fuzentrix.backend.service.CourseStatusStateMachine;
 import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InstructorCourseService {
@@ -38,16 +38,13 @@ public class InstructorCourseService {
     private final UserRepository userRepository;
     private final CourseSectionRepository sectionRepository;
     private final SectionItemRepository itemRepository;
-    private final PermissionResolver permissionResolver;
     private final CourseAuthorizationHelper authHelper;
     private final CourseStatusStateMachine stateMachine;
     private final S3KeyGenerator s3KeyGenerator;
 
     @Transactional
     public CourseResponse createCourse(CreateCourseRequest req, UUID userId) {
-        if (!permissionResolver.hasPermission(userId, "COURSE_CREATE")) {
-            throw new AccessDeniedException("Missing permission: COURSE_CREATE");
-        }
+        log.debug("createCourse userId={}", userId);
 
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -88,7 +85,7 @@ public class InstructorCourseService {
 
     @Transactional(readOnly = true)
     public CourseDetailResponse getCourse(UUID courseId, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_UPDATE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         List<Object[]> rows = courseRepository.findCourseOutline(courseId);
 
         List<CourseSectionOutlineResponse> sections = rows.stream().map(row ->
@@ -113,8 +110,10 @@ public class InstructorCourseService {
                 .build();
     }
 
+    @Transactional
     public CourseResponse updateCourse(UUID courseId, UpdateCourseRequest req, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_UPDATE");
+        log.debug("updateCourse courseId={} userId={}", courseId, userId);
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
 
         if (course.getStatus() == PublishStatus.PUBLISHED || course.getStatus() == PublishStatus.IN_REVIEW) {
             throw new IllegalStateException(
@@ -137,7 +136,8 @@ public class InstructorCourseService {
 
     @Transactional
     public void deleteCourse(UUID courseId, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "COURSE_DELETE");
+        log.debug("deleteCourse courseId={} userId={}", courseId, userId);
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         course.setIsDeleted(true);
         course.setUpdatedBy(userId);
         course.setDeletedAt(OffsetDateTime.now());
@@ -147,8 +147,8 @@ public class InstructorCourseService {
 
     @Transactional
     public CourseResponse updateStatus(UUID courseId, StatusAction action, UUID userId) {
-        String requiredPermission = stateMachine.getRequiredPermission(action);
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, requiredPermission);
+        log.debug("updateStatus courseId={} action={} userId={}", courseId, action, userId);
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
 
         PublishStatus newStatus = stateMachine.transition(course.getStatus(), action);
         course.setStatus(newStatus);

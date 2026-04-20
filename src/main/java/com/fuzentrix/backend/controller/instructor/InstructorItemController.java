@@ -25,7 +25,6 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/instructor/courses/{courseId}")
-@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Items", description = "Section item management (VIDEO, RESOURCE, QUIZ, CODING_TASK)")
 public class InstructorItemController {
@@ -42,6 +41,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "404", description = "Course, section, or media asset not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PostMapping("/sections/{sectionId}/items")
     public ResponseEntity<ApiResult<SectionItemResponse>> createItem(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -60,6 +60,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course or section not found")
     })
+    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
     @GetMapping("/sections/{sectionId}/items")
     public ResponseEntity<ApiResult<List<SectionItemResponse>>> listItems(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -75,6 +76,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course or item not found")
     })
+    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
     @GetMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<ItemDetailResponse>> getItem(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -94,6 +96,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "404", description = "Course, item, or media asset not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PutMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<SectionItemResponse>> updateItem(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -112,6 +115,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "404", description = "Course or item not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @DeleteMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<Void>> deleteItem(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -132,6 +136,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "404", description = "Course not found"),
         @ApiResponse(responseCode = "409", description = "Course is published or under review")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PatchMapping("/sections/{sectionId}/items/reorder")
     public ResponseEntity<ApiResult<List<SectionItemResponse>>> reorderItems(
             @AuthenticationPrincipal CustomUserDetails currentUser,

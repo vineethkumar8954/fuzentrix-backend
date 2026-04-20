@@ -22,5 +22,5 @@ public class UpdateCourseRequest {
 
     @Schema(description = "S3 key for the course thumbnail image — must belong to this course",
             example = "courses/uuid/images/uuid.jpg")
-    private String thumbnailImgKey;  // optional — validated via S3KeyGenerator.validateS3Key() in service
+    private String thumbnailImgKey;
 }

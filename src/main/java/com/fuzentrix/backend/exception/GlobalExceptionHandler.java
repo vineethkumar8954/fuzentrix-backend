@@ -49,8 +49,6 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(401, "Invalid email or password"));
     }
 
-    // Catches AccessDeniedException thrown from SERVICE methods (not from @PreAuthorize).
-    // @PreAuthorize failures are caught by the accessDeniedHandler in SecurityConfig.
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResult<Void>> handleForbidden(AccessDeniedException ex) {
         return ResponseEntity.status(403)
@@ -75,7 +73,6 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(400, ex.getMessage()));
     }
 
-    // IllegalArgumentException — may come from libraries with internal details; never forward message
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResult<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         log.warn("IllegalArgumentException (not forwarded to client): {}", ex.getMessage());
@@ -85,6 +82,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiResult<Void>> handleConflict(IllegalStateException ex) {
+        log.debug("IllegalStateException: {}", ex.getMessage());
         return ResponseEntity.status(409)
                 .body(ApiResult.error(409, ex.getMessage()));
     }

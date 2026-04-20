@@ -24,7 +24,6 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/instructor/courses/{courseId}/sections")
-@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Sections", description = "Section management within a course")
 public class InstructorSectionController {
@@ -39,6 +38,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "404", description = "Course not found"),
         @ApiResponse(responseCode = "409", description = "Course is under review — mutations blocked")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PostMapping
     public ResponseEntity<ApiResult<SectionResponse>> createSection(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -56,6 +56,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
+    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
     @GetMapping
     public ResponseEntity<ApiResult<List<SectionResponse>>> listSections(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -72,6 +73,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "404", description = "Course or section not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PutMapping("/{sectionId}")
     public ResponseEntity<ApiResult<SectionResponse>> updateSection(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -90,6 +92,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "404", description = "Course or section not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @DeleteMapping("/{sectionId}")
     public ResponseEntity<ApiResult<Void>> deleteSection(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -110,6 +113,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "404", description = "Course not found"),
         @ApiResponse(responseCode = "409", description = "Course is published or under review")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PatchMapping("/reorder")
     public ResponseEntity<ApiResult<List<SectionResponse>>> reorderSections(
             @AuthenticationPrincipal CustomUserDetails currentUser,

@@ -30,7 +30,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/instructor")
-@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Courses", description = "Course lifecycle management for instructors")
 public class InstructorCourseController {
@@ -43,6 +42,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "400", description = "Validation error"),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PostMapping("/courses")
     public ResponseEntity<ApiResult<CourseResponse>> createCourse(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -60,6 +60,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "200", description = "Course list returned"),
         @ApiResponse(responseCode = "400", description = "Invalid parameters")
     })
+    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
     @GetMapping("/courses")
     public ResponseEntity<ApiResult<?>> listCourses(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -88,6 +89,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "403", description = "Not authorized for this course"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
+    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseDetailResponse>> getCourse(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -104,6 +106,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "404", description = "Course not found"),
         @ApiResponse(responseCode = "409", description = "Cannot update course in current status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PutMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseResponse>> updateCourse(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -120,6 +123,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "403", description = "Not authorized"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @DeleteMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<Void>> deleteCourse(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -141,6 +145,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "404", description = "Course not found"),
         @ApiResponse(responseCode = "409", description = "Transition not allowed from current status")
     })
+    @PreAuthorize("hasAnyAuthority('COURSE_MANAGE','COURSE_REVIEW')")
     @PatchMapping("/courses/{courseId}/status")
     public ResponseEntity<ApiResult<CourseResponse>> updateStatus(
             @AuthenticationPrincipal CustomUserDetails currentUser,

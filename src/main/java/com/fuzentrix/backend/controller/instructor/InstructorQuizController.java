@@ -24,7 +24,6 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/instructor/courses/{courseId}/items/{itemId}/questions")
-@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Quiz Questions", description = "Quiz question and option management")
 public class InstructorQuizController {
@@ -41,6 +40,7 @@ public class InstructorQuizController {
         @ApiResponse(responseCode = "404", description = "Course, item, or quiz not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PostMapping
     public ResponseEntity<ApiResult<QuizQuestionResponse>> addQuestion(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -63,6 +63,7 @@ public class InstructorQuizController {
         @ApiResponse(responseCode = "404", description = "Course, item, or question not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PutMapping("/{questionId}")
     public ResponseEntity<ApiResult<QuizQuestionResponse>> updateQuestion(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -82,6 +83,7 @@ public class InstructorQuizController {
         @ApiResponse(responseCode = "404", description = "Course, item, or question not found"),
         @ApiResponse(responseCode = "409", description = "Mutation blocked by course/section status")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @DeleteMapping("/{questionId}")
     public ResponseEntity<ApiResult<Void>> deleteQuestion(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -103,6 +105,7 @@ public class InstructorQuizController {
         @ApiResponse(responseCode = "404", description = "Course, item, or quiz not found"),
         @ApiResponse(responseCode = "409", description = "Course is published or under review")
     })
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PatchMapping("/reorder")
     public ResponseEntity<ApiResult<List<QuizQuestionResponse>>> reorderQuestions(
             @AuthenticationPrincipal CustomUserDetails currentUser,

@@ -35,7 +35,6 @@ import java.util.UUID;
 
 @RestController("instructorMediaController")
 @RequestMapping("/api/instructor/courses/{courseId}")
-@PreAuthorize("hasAnyRole('INSTRUCTOR', 'ADMIN')")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Media", description = "Media library and quiz image upload")
 public class MediaController {
@@ -57,12 +56,13 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
+    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
     @PostMapping(value = "/media/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResult<MediaUploadAcceptedResponse>> uploadMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @RequestParam("file") MultipartFile file) {
-        authHelper.authorizeCourseAccess(courseId, currentUser.getId(), "MEDIA_UPLOAD");
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
         fileValidator.validate(file);
 
         String s3Key = s3KeyGenerator.generateKey(courseId, file.getContentType(), file.getOriginalFilename());
@@ -104,11 +104,12 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
+    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
     @GetMapping("/media")
     public ResponseEntity<ApiResult<List<MediaAssetResponse>>> listMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId) {
-        authHelper.authorizeCourseAccess(courseId, currentUser.getId(), "MEDIA_UPLOAD");
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
         List<MediaAsset> assets = mediaAssetRepository.findByCourseIdAndIsDeletedFalseOrderByCreatedAtDesc(courseId);
         List<MediaAssetResponse> data = assets.stream().map(this::mapToResponse).toList();
         return ResponseEntity.ok(ApiResult.ok(data));
@@ -120,12 +121,13 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Media asset not found")
     })
+    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
     @GetMapping("/media/{mediaId}")
     public ResponseEntity<ApiResult<MediaAssetResponse>> getMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long mediaId) {
-        authHelper.authorizeCourseAccess(courseId, currentUser.getId(), "MEDIA_UPLOAD");
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
         MediaAsset asset = resourceValidator.validateMedia(mediaId, courseId);
         return ResponseEntity.ok(ApiResult.ok(mapToResponse(asset)));
     }
@@ -136,12 +138,13 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Media asset not found")
     })
+    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
     @DeleteMapping("/media/{mediaId}")
     public ResponseEntity<ApiResult<Void>> deleteMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @PathVariable Long mediaId) {
-        authHelper.authorizeCourseAccess(courseId, currentUser.getId(), "MEDIA_UPLOAD");
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
         MediaAsset asset = resourceValidator.validateMedia(mediaId, courseId);
         asset.setIsDeleted(true);
         asset.setDeletedAt(java.time.OffsetDateTime.now());
@@ -161,12 +164,13 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
+    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
     @PostMapping(value = "/quiz-images/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResult<QuizImageUploadResponse>> uploadQuizImage(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
             @RequestParam("file") MultipartFile file) {
-        authHelper.authorizeCourseAccess(courseId, currentUser.getId(), "MEDIA_UPLOAD");
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
         fileValidator.validateQuizImage(file);
 
         String s3Key = s3KeyGenerator.generateQuizImageKey(courseId, file.getOriginalFilename());
@@ -189,7 +193,6 @@ public class MediaController {
                 .fileSizeBytes(asset.getFileSizeBytes())
                 .durationSeconds(asset.getDurationSeconds())
                 .uploadStatus(asset.getUploadStatus().name())
-                // failureReason intentionally NOT mapped
                 .build();
     }
 }

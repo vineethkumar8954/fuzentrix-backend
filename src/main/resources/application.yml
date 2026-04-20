@@ -33,8 +33,13 @@ spring:
 
   servlet:
     multipart:
-      max-file-size: 500MB
-      max-request-size: 500MB
+      max-file-size: 5GB
+      max-request-size: 5GB
+
+logging:
+  level:
+    root: ERROR
+    com.fuzentrix.backend.util.RequestLoggingFilter: INFO
 
 server:
   port: 8080

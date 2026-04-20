@@ -37,7 +37,7 @@ public class InstructorItemService {
 
     @Transactional
     public SectionItemResponse createItem(UUID courseId, Long sectionId, CreateItemRequest req, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
         contentGuard.assertMutationAllowed(course);
         contentGuard.assertSectionMutable(course, section);
@@ -62,7 +62,7 @@ public class InstructorItemService {
 
     @Transactional(readOnly = true)
     public List<SectionItemResponse> listItems(UUID courseId, Long sectionId, UUID userId) {
-        authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        authHelper.loadAndAuthorize(courseId, userId);
         resourceValidator.validateSection(sectionId, courseId);
         return itemRepository.findBySectionIdAndIsDeletedFalseOrderBySortOrderAsc(sectionId)
                 .stream().map(this::toSectionItemResponse).toList();
@@ -70,14 +70,14 @@ public class InstructorItemService {
 
     @Transactional(readOnly = true)
     public ItemDetailResponse getItem(UUID courseId, Long itemId, UUID userId) {
-        authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         return toItemDetailResponse(item);
     }
 
     @Transactional
     public SectionItemResponse updateItem(UUID courseId, Long itemId, UpdateItemRequest req, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         contentGuard.assertMutationAllowed(course);
         contentGuard.assertSectionMutable(course, item.getSection());
@@ -93,7 +93,7 @@ public class InstructorItemService {
 
     @Transactional
     public void deleteItem(UUID courseId, Long itemId, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         contentGuard.assertMutationAllowed(course);
         contentGuard.assertSectionMutable(course, item.getSection());
@@ -107,7 +107,7 @@ public class InstructorItemService {
 
     @Transactional
     public List<SectionItemResponse> reorderItems(UUID courseId, Long sectionId, List<Long> itemIds, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "ITEM_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         resourceValidator.validateSection(sectionId, courseId);
         contentGuard.assertMutationAllowed(course);
 
@@ -142,8 +142,6 @@ public class InstructorItemService {
 
         return itemRepository.saveAll(reordered).stream().map(this::toSectionItemResponse).toList();
     }
-
-    // ── Private helpers ─────────────────────────────────────────────────────────
 
     private void createContentForItem(SectionItem item, CreateItemRequest req, UUID courseId) {
         switch (item.getItemType()) {

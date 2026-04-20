@@ -95,7 +95,7 @@ public class InstructorQuizService {
     @Transactional
     public List<QuizQuestionResponse> reorderQuestions(UUID courseId, Long itemId,
                                                         List<Long> questionIds, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "QUIZ_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         if (item.getItemType() != ItemType.QUIZ) {
             throw new BadRequestException("Item is not a quiz");
@@ -137,7 +137,7 @@ public class InstructorQuizService {
     // ── Private helpers ──────────────────────────────────────────────────────────
 
     private GuardResult applyGuards(UUID courseId, Long itemId, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "QUIZ_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         if (item.getItemType() != ItemType.QUIZ) {
             throw new BadRequestException("Item is not a quiz");

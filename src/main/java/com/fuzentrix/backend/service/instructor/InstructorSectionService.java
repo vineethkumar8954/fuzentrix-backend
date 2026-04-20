@@ -37,7 +37,7 @@ public class InstructorSectionService {
 
     @Transactional
     public SectionResponse createSection(UUID courseId, CreateSectionRequest req, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         contentGuard.assertMutationAllowed(course);
 
         int sortOrder = sectionRepository.findMaxSortOrderByCourseId(courseId) + 1;
@@ -57,7 +57,7 @@ public class InstructorSectionService {
 
     @Transactional(readOnly = true)
     public List<SectionResponse> listSections(UUID courseId, UUID userId) {
-        authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        authHelper.loadAndAuthorize(courseId, userId);
         List<CourseSection> sections = sectionRepository.findByCourseIdAndIsDeletedFalseOrderBySortOrderAsc(courseId);
         Map<Long, long[]> counts = loadItemCounts(courseId);
         return sections.stream().map(s -> toSectionResponse(s, counts)).toList();
@@ -65,7 +65,7 @@ public class InstructorSectionService {
 
     @Transactional
     public SectionResponse updateSection(UUID courseId, Long sectionId, UpdateSectionRequest req, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
         contentGuard.assertMutationAllowed(course);
         contentGuard.assertSectionMutable(course, section);
@@ -79,7 +79,7 @@ public class InstructorSectionService {
 
     @Transactional
     public void deleteSection(UUID courseId, Long sectionId, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
         contentGuard.assertMutationAllowed(course);
         contentGuard.assertSectionMutable(course, section);
@@ -96,7 +96,7 @@ public class InstructorSectionService {
 
     @Transactional
     public List<SectionResponse> reorderSections(UUID courseId, List<Long> sectionIds, UUID userId) {
-        Course course = authHelper.authorizeCourseAccess(courseId, userId, "SECTION_MANAGE");
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
         contentGuard.assertMutationAllowed(course);
 
         if (course.getStatus() == PublishStatus.PUBLISHED) {
@@ -133,7 +133,6 @@ public class InstructorSectionService {
                 .map(s -> toSectionResponse(s, counts)).toList();
     }
 
-    // Loads [totalItems, publishedItems] per section in a single query.
     private Map<Long, long[]> loadItemCounts(UUID courseId) {
         return sectionRepository.countItemsByCourseId(courseId, PublishStatus.PUBLISHED)
                 .stream()
@@ -143,7 +142,6 @@ public class InstructorSectionService {
                 ));
     }
 
-    // Used for list/reorder responses where counts are batch-loaded.
     private SectionResponse toSectionResponse(CourseSection section, Map<Long, long[]> counts) {
         long[] c = counts.getOrDefault(section.getId(), new long[]{0L, 0L});
         return SectionResponse.builder()
@@ -157,7 +155,6 @@ public class InstructorSectionService {
                 .build();
     }
 
-    // Used for single-section returns (create, update) — 2 queries is acceptable here.
     private SectionResponse toSectionResponse(CourseSection section) {
         int itemCount = (int) itemRepository.countNonDeletedBySectionId(section.getId());
         int publishedItemCount = (int) itemRepository.countNonDeletedBySectionIdAndStatus(

@@ -4,7 +4,7 @@ import lombok.*;
 
 @Getter
 @Setter
-@Builder(toBuilder = true)   // MUST be toBuilder = true — controllers call .toBuilder() to attach requestToken
+@Builder(toBuilder = true)
 public class ApiResult<T> {
     private boolean success;
     private int statusCode;

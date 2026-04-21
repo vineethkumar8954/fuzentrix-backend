@@ -39,6 +39,7 @@ spring:
 logging:
   level:
     root: ERROR
+    org.springframework.boot: INFO
     com.fuzentrix.backend.util.RequestLoggingFilter: INFO
 
 server:

@@ -98,7 +98,7 @@ public class AuthService {
         user.getRoles().add(studentRole);
 
         userRepository.save(user);
-        userProfileService.createProfile(user, request.getFullName());
+        userProfileService.createProfile(user, request);
     }
 
     @Transactional

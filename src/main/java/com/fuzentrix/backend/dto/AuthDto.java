@@ -50,5 +50,33 @@ public class AuthDto {
                 message = "Password must contain at least one digit, one lowercase, one uppercase, and one special character (@#$%^&+=!_-)"
         )
         private String password;
+
+        @Pattern(
+            regexp = "^[6-9]\\d{9}$",
+            message = "Mobile number must be a valid 10-digit Indian number"
+        )
+        private String mobileNumber;
+
+        @Size(max = 255, message = "College name too long")
+        private String college;
+
+        @Size(max = 100, message = "Degree too long")
+        private String degree;
+
+        @Size(max = 100, message = "Branch too long")
+        private String branch;
+
+        @Size(max = 50, message = "Semester/Year too long")
+        private String semesterOrYear;
+
+        @Size(max = 255, message = "Organization name too long")
+        private String organization;
+
+        @Size(max = 100, message = "Designation too long")
+        private String designation;
+
+        @Size(max = 255, message = "Expertise area too long")
+        private String expertiseArea;
+
     }
 }

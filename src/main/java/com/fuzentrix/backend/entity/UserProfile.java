@@ -50,6 +50,21 @@ public class UserProfile {
     @Column(length = 255)
     private String degree;
 
+    @Column(name = "branch", length = 100)
+    private String branch;
+
+    @Column(name = "semester_or_year", length = 50)
+    private String semesterOrYear;
+
+    @Column(name = "organization", length = 255)
+    private String organization;
+
+    @Column(name = "designation", length = 100)
+    private String designation;
+
+    @Column(name = "expertise_area", length = 255)
+    private String expertiseArea;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "extended_data", columnDefinition = "jsonb")
     private Map<String, Object> extendedData;

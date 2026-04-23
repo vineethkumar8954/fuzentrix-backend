@@ -1,5 +1,6 @@
 package com.fuzentrix.backend.service;
 
+import com.fuzentrix.backend.dto.AuthDto;
 import com.fuzentrix.backend.dto.ProfileDto;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
@@ -22,13 +23,22 @@ public class UserProfileService {
     private final MinioService minioService;
 
     @Transactional
-    public void createProfile(User user, String fullName) {
-        UserProfile profile = UserProfile.builder()
-                .user(user)
-                .fullName(fullName)
-                .build();
-        userProfileRepository.save(profile);
-    }
+    public void createProfile(User user, AuthDto.RegisterRequest request) {
+    UserProfile profile = UserProfile.builder()
+        .user(user)
+        .fullName(request.getFullName())
+        .mobileNumber(request.getMobileNumber())
+        .collegeName(request.getCollege())
+        .degree(request.getDegree())
+        .branch(request.getBranch())
+        .semesterOrYear(request.getSemesterOrYear())
+        .organization(request.getOrganization())
+        .designation(request.getDesignation())
+        .expertiseArea(request.getExpertiseArea())
+        .build();
+
+    userProfileRepository.save(profile);
+}
 
     @Transactional(readOnly = true)
     public ProfileDto.ProfileResponse getProfile(UUID userId) {
@@ -44,6 +54,11 @@ public class UserProfileService {
                 .mobileNumber(profile.getMobileNumber())
                 .collegeName(profile.getCollegeName())
                 .degree(profile.getDegree())
+                .branch(profile.getBranch())
+                .semesterOrYear(profile.getSemesterOrYear())
+                .organization(profile.getOrganization())
+                .designation(profile.getDesignation())
+                .expertiseArea(profile.getExpertiseArea())
                 .extendedData(profile.getExtendedData())
                 .build();
     }
@@ -75,6 +90,11 @@ public class UserProfileService {
         if (request.getMobileNumber() != null) profile.setMobileNumber(request.getMobileNumber());
         if (request.getCollegeName() != null) profile.setCollegeName(request.getCollegeName());
         if (request.getDegree() != null) profile.setDegree(request.getDegree());
+        if (request.getBranch() != null) profile.setBranch(request.getBranch());
+        if (request.getSemesterOrYear() != null) profile.setSemesterOrYear(request.getSemesterOrYear());
+        if (request.getOrganization() != null) profile.setOrganization(request.getOrganization());
+        if (request.getDesignation() != null) profile.setDesignation(request.getDesignation());
+        if (request.getExpertiseArea() != null) profile.setExpertiseArea(request.getExpertiseArea());
         if (request.getExtendedData() != null) profile.setExtendedData(request.getExtendedData());
 
         userProfileRepository.save(profile);

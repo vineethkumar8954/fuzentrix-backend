@@ -20,14 +20,16 @@ public class UserProfileController {
     @GetMapping("/me")
     public ResponseEntity<ProfileDto.ProfileResponse> getMyProfile(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(userProfileService.getProfile(userDetails.getId()));
+        return ResponseEntity.ok(
+            userProfileService.getProfile(userDetails.getUser().getId())
+        );
     }
 
     @PutMapping("/me")
     public ResponseEntity<Void> updateMyProfile(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestBody ProfileDto.UpdateProfileRequest request) {
-        userProfileService.updateProfile(userDetails.getId(), request);
+        userProfileService.updateProfile(userDetails.getUser().getId(), request);
         return ResponseEntity.ok().build();
     }
 
@@ -35,7 +37,7 @@ public class UserProfileController {
     public ResponseEntity<Void> updateMyAvatar(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam("file") MultipartFile file) {
-        userProfileService.updateAvatar(userDetails.getId(), file);
+        userProfileService.updateAvatar(userDetails.getUser().getId(), file);
         return ResponseEntity.ok().build();
     }
 }

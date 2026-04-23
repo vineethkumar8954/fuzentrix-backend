@@ -23,6 +23,11 @@ public class ProfileDto {
         private String mobileNumber;
         private String collegeName;
         private String degree;
+        private String branch;
+        private String semesterOrYear;
+        private String organization;
+        private String designation;
+        private String expertiseArea;
         private Map<String, Object> extendedData;
     }
 
@@ -38,6 +43,11 @@ public class ProfileDto {
         private String bio;
         private String collegeName;
         private String degree;
+        private String branch;
+        private String semesterOrYear;
+        private String organization;
+        private String designation;
+        private String expertiseArea;
     }
 
     @Data
@@ -51,6 +61,11 @@ public class ProfileDto {
         private String mobileNumber;
         private String collegeName;
         private String degree;
+        private String branch;
+        private String semesterOrYear;
+        private String organization;
+        private String designation;
+        private String expertiseArea;
         private Map<String, Object> extendedData;
     }
 }

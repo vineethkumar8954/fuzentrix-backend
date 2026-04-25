@@ -45,12 +45,13 @@ logging:
 server:
   port: 8080
 
-minio:
-  url: http://localhost:9000
-  # Use env vars in production. Fall back to local dev values.
-  accessKey: ${MINIO_ACCESS_KEY:minio}
-  secretKey: ${MINIO_SECRET_KEY:minio123}
-  bucketName: fuzentrix
+cloudflare:
+  r2:
+    endpoint: http://localhost:9000
+    access-key: minio
+    secret-key: minio123
+    bucket-name: fuzentrix
+    region: auto
 
 app:
   jwt:

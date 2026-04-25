@@ -52,8 +52,8 @@ public class AuthDto {
         private String password;
 
         @Pattern(
-            regexp = "^[6-9]\\d{9}$",
-            message = "Mobile number must be a valid 10-digit Indian number"
+            regexp = "^(?:\\+91|91|0)?[6-9]\\d{9}$",
+            message = "Mobile number must be a valid 10-digit Indian number, optionally prefixed with +91"
         )
         private String mobileNumber;
 

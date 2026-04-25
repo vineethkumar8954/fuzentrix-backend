@@ -17,3 +17,11 @@ app:
     cors:
       # TODO: Change this to your actual production frontend URL
       allowed-origins: https://your-production-app.com
+
+cloudflare:
+  r2:
+    endpoint: https://<YOUR_PROD_ACCOUNT_ID>.r2.cloudflarestorage.com
+    access-key: <YOUR_PROD_ACCESS_KEY>
+    secret-key: <YOUR_PROD_SECRET_KEY>
+    bucket-name: <YOUR_PROD_BUCKET_NAME>
+    region: auto

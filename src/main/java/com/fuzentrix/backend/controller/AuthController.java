@@ -52,8 +52,4 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/csrf")
-    public ResponseEntity<Void> csrf() {
-        return ResponseEntity.noContent().build();
-    }
 }

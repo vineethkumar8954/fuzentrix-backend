@@ -5,32 +5,37 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
 @Getter
 @Setter
 @Builder
 @Schema(description = "Media asset details")
 public class MediaAssetResponse {
 
-    @Schema(description = "Media asset ID")
-    private Long mediaId;
+    @Schema(description = "Public asset UUID — use this for all subsequent API calls")
+    private UUID publicId;
 
     @Schema(description = "Original uploaded filename")
     private String originalFilename;
 
-    @Schema(description = "S3 key for the stored file")
-    private String s3Key;
-
-    @Schema(description = "MIME type (set after upload completes)")
+    @Schema(description = "MIME type")
     private String mimeType;
 
-    @Schema(description = "File size in bytes (set after upload completes)")
+    @Schema(description = "File size in bytes")
     private Long fileSizeBytes;
 
-    @Schema(description = "Video duration in seconds (if applicable)")
+    @Schema(description = "Video duration in seconds — populated after transcoding completes")
     private Integer durationSeconds;
 
-    @Schema(description = "Upload status: PROCESSING, SUCCESS, or FAILED", example = "SUCCESS")
+    @Schema(description = "Upload status: UPLOADING | UPLOADED | PROCESSING | READY | FAILED",
+            example = "READY")
     private String uploadStatus;
 
-    // failureReason intentionally omitted — may contain internal infrastructure details
+    @Schema(description = "Failure reason — non-null only when status is FAILED")
+    private String failureReason;
+
+    @Schema(description = "Timestamp when the asset record was created")
+    private OffsetDateTime createdAt;
 }

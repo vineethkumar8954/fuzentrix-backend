@@ -27,4 +27,7 @@ public class VideoContent {
 
     @Column(name = "duration_seconds")
     private Long durationSeconds;
+
+    @Column(name = "media_asset_id")
+    private Long mediaAssetId;
 }

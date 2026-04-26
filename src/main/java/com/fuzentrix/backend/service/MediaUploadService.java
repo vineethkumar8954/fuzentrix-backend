@@ -78,7 +78,7 @@ public class MediaUploadService {
 
         MediaAsset asset = mediaAssetRepository.findById(mediaAssetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
-        asset.setUploadStatus(UploadStatus.SUCCESS);
+        asset.setUploadStatus(UploadStatus.READY);
         asset.setFileSizeBytes(fileSize);
         asset.setMimeType(contentType);
         mediaAssetRepository.save(asset);

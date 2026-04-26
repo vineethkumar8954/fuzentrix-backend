@@ -8,6 +8,8 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @Schema(description = "Request body for creating a section item. Set only the fields relevant to the itemType.")
@@ -22,8 +24,8 @@ public class CreateItemRequest {
     @Schema(description = "Item type", requiredMode = Schema.RequiredMode.REQUIRED)
     private ItemType itemType;
 
-    @Schema(description = "Media asset ID — required for VIDEO; optional for RESOURCE (media file)")
-    private Long mediaAssetId;
+    @Schema(description = "Media asset public UUID — required for VIDEO; optional for RESOURCE (media file)")
+    private UUID mediaAssetPublicId;
 
     @Schema(description = "External URL — for RESOURCE LINK type")
     private String fileUrl;

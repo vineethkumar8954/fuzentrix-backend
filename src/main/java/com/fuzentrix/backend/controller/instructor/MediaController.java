@@ -1,25 +1,38 @@
 package com.fuzentrix.backend.controller.instructor;
 
+import com.fuzentrix.backend.dto.common.ApiRequest;
 import com.fuzentrix.backend.dto.common.ApiResult;
+import com.fuzentrix.backend.dto.request.CompleteUploadRequest;
+import com.fuzentrix.backend.dto.request.InitiateUploadRequest;
+import com.fuzentrix.backend.dto.response.CompleteUploadResponse;
+import com.fuzentrix.backend.dto.response.InitiateUploadResponse;
+import com.fuzentrix.backend.dto.response.ProcessResponse;
+import com.fuzentrix.backend.dto.response.SignPartResponse;
 import com.fuzentrix.backend.dto.response.MediaAssetResponse;
 import com.fuzentrix.backend.dto.response.MediaUploadAcceptedResponse;
 import com.fuzentrix.backend.dto.response.QuizImageUploadResponse;
 import com.fuzentrix.backend.entity.MediaAsset;
-import com.fuzentrix.backend.enums.UploadStatus;
-import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
 import com.fuzentrix.backend.service.MediaUploadService;
 import com.fuzentrix.backend.service.StorageService;
+import com.fuzentrix.backend.service.media.MultipartUploadService;
+import com.fuzentrix.backend.service.media.StreamTokenService;
+import com.fuzentrix.backend.dto.response.StreamUrlResponse;
+import com.fuzentrix.backend.enums.UploadStatus;
+import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import com.fuzentrix.backend.util.FileValidator;
 import com.fuzentrix.backend.util.S3KeyGenerator;
+import com.fuzentrix.backend.exception.BadRequestException;
+import org.springframework.beans.factory.annotation.Value;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,12 +40,16 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @RestController("instructorMediaController")
 @RequestMapping("/api/instructor/courses/{courseId}")
 @RequiredArgsConstructor
@@ -41,22 +58,27 @@ public class MediaController {
 
     private final MediaAssetRepository mediaAssetRepository;
     private final MediaUploadService mediaUploadService;
+    private final MultipartUploadService multipartUploadService;
+    private final StreamTokenService streamTokenService;
     private final CourseAuthorizationHelper authHelper;
     private final ResourceOwnershipValidator resourceValidator;
     private final FileValidator fileValidator;
     private final S3KeyGenerator s3KeyGenerator;
     private final StorageService storageService;
 
+    @Value("${cdn.base-url}")
+    private String cdnBaseUrl;
+
     @Operation(summary = "Upload a media file",
             description = "Accepts a video, image, or PDF. Returns 202 immediately — upload proceeds " +
-                          "asynchronously. Poll GET /media/{mediaId} to check uploadStatus.")
+                          "asynchronously. Poll GET /media/{publicId} to check uploadStatus.")
     @ApiResponses({
         @ApiResponse(responseCode = "202", description = "Upload accepted"),
         @ApiResponse(responseCode = "400", description = "File validation failed"),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PostMapping(value = "/media/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResult<MediaUploadAcceptedResponse>> uploadMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -65,14 +87,19 @@ public class MediaController {
         authHelper.loadAndAuthorize(courseId, currentUser.getId());
         fileValidator.validate(file);
 
-        String s3Key = s3KeyGenerator.generateKey(courseId, file.getContentType(), file.getOriginalFilename());
+        // Generate publicId first — same UUID is used in both the DB column and the S3 path
+        UUID publicId = UUID.randomUUID();
+        String s3Key = s3KeyGenerator.generateKey(courseId, file.getContentType(),
+                file.getOriginalFilename(), publicId);
 
         MediaAsset asset = MediaAsset.builder()
+                .publicId(publicId)
                 .courseId(courseId)
                 .uploadedBy(currentUser.getId())
                 .originalFilename(file.getOriginalFilename())
                 .s3Key(s3Key)
-                .uploadStatus(UploadStatus.PROCESSING)
+                .mimeType(file.getContentType())
+                .fileSizeBytes(file.getSize())
                 .build();
         asset = mediaAssetRepository.save(asset);
 
@@ -84,14 +111,15 @@ public class MediaController {
             throw new BadRequestException("Unable to read uploaded file");
         }
 
+        log.info("Accepted upload for asset publicId={} courseId={} size={}", publicId, courseId, file.getSize());
         mediaUploadService.processUpload(asset.getId(), tempFile, s3Key,
                 file.getContentType(), file.getSize());
 
         MediaUploadAcceptedResponse data = MediaUploadAcceptedResponse.builder()
-                .mediaId(asset.getId())
+                .publicId(publicId)
                 .originalFilename(asset.getOriginalFilename())
                 .s3Key(s3Key)
-                .uploadStatus("PROCESSING")
+                .uploadStatus(asset.getUploadStatus().name())
                 .build();
 
         return ResponseEntity.status(202).body(ApiResult.<MediaUploadAcceptedResponse>builder()
@@ -104,7 +132,7 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/media")
     public ResponseEntity<ApiResult<List<MediaAssetResponse>>> listMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -115,20 +143,21 @@ public class MediaController {
         return ResponseEntity.ok(ApiResult.ok(data));
     }
 
-    @Operation(summary = "Get a media asset", description = "Returns a single media asset by ID. Use this to poll uploadStatus.")
+    @Operation(summary = "Get a media asset",
+            description = "Returns a single media asset by public UUID. Use this to poll uploadStatus.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Media asset returned"),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Media asset not found")
     })
-    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
-    @GetMapping("/media/{mediaId}")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @GetMapping("/media/{publicId}")
     public ResponseEntity<ApiResult<MediaAssetResponse>> getMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
-            @PathVariable Long mediaId) {
+            @PathVariable UUID publicId) {
         authHelper.loadAndAuthorize(courseId, currentUser.getId());
-        MediaAsset asset = resourceValidator.validateMedia(mediaId, courseId);
+        MediaAsset asset = resourceValidator.validateMedia(publicId, courseId);
         return ResponseEntity.ok(ApiResult.ok(mapToResponse(asset)));
     }
 
@@ -138,18 +167,19 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Media asset not found")
     })
-    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
-    @DeleteMapping("/media/{mediaId}")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @DeleteMapping("/media/{publicId}")
     public ResponseEntity<ApiResult<Void>> deleteMedia(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @PathVariable UUID courseId,
-            @PathVariable Long mediaId) {
+            @PathVariable UUID publicId) {
         authHelper.loadAndAuthorize(courseId, currentUser.getId());
-        MediaAsset asset = resourceValidator.validateMedia(mediaId, courseId);
+        MediaAsset asset = resourceValidator.validateMedia(publicId, courseId);
         asset.setIsDeleted(true);
-        asset.setDeletedAt(java.time.OffsetDateTime.now());
+        asset.setDeletedAt(OffsetDateTime.now());
         asset.setDeletedBy(currentUser.getId());
         mediaAssetRepository.save(asset);
+        log.info("Soft-deleted media asset publicId={} courseId={}", publicId, courseId);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Media asset deleted").data(null).build());
     }
@@ -164,7 +194,7 @@ public class MediaController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAuthority('MEDIA_UPLOAD')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @PostMapping(value = "/quiz-images/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResult<QuizImageUploadResponse>> uploadQuizImage(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -184,15 +214,134 @@ public class MediaController {
                 QuizImageUploadResponse.builder().s3Key(s3Key).build()));
     }
 
+    // ── Video multipart endpoints ─────────────────────────────────────────────────
+
+    @Operation(summary = "Initiate multipart video upload")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @PostMapping("/media/video/initiate")
+    public ResponseEntity<ApiResult<InitiateUploadResponse>> initiateVideoUpload(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @RequestBody @Valid ApiRequest<InitiateUploadRequest> request) {
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
+        InitiateUploadResponse data = multipartUploadService.initiate(
+                courseId, currentUser.getId(), request.getInputData());
+        return ResponseEntity.status(201).body(
+            ApiResult.<InitiateUploadResponse>builder()
+                .success(true).statusCode(201).message("Multipart upload initiated")
+                .requestToken(request.getRequestToken()).data(data).build());
+    }
+
+    @Operation(summary = "Get presigned URL for one upload part")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @GetMapping("/media/{publicId}/multipart/sign-part")
+    public ResponseEntity<ApiResult<SignPartResponse>> signPart(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable UUID publicId,
+            @RequestParam int partNumber) {
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
+        SignPartResponse data = multipartUploadService.signPart(courseId, publicId, partNumber);
+        return ResponseEntity.ok(ApiResult.<SignPartResponse>builder()
+                .success(true).statusCode(200).message("Part signed").data(data).build());
+    }
+
+    @Operation(summary = "Complete multipart upload — assembles file and queues for transcoding")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @PostMapping("/media/{publicId}/multipart/complete")
+    public ResponseEntity<ApiResult<CompleteUploadResponse>> completeUpload(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable UUID publicId,
+            @RequestBody @Valid ApiRequest<CompleteUploadRequest> request) {
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
+        CompleteUploadResponse data = multipartUploadService.complete(
+                courseId, publicId, request.getInputData());
+        return ResponseEntity.status(202).body(
+            ApiResult.<CompleteUploadResponse>builder()
+                .success(true).statusCode(202).message("Upload complete, queued for transcoding")
+                .requestToken(request.getRequestToken()).data(data).build());
+    }
+
+    @Operation(summary = "Abort multipart upload")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @DeleteMapping("/media/{publicId}/multipart")
+    public ResponseEntity<ApiResult<Void>> abortUpload(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable UUID publicId) {
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
+        multipartUploadService.abort(courseId, publicId);
+        return ResponseEntity.ok(ApiResult.<Void>builder()
+                .success(true).statusCode(200).message("Multipart upload aborted").data(null).build());
+    }
+
+    @Operation(summary = "Manually retry transcoding for a FAILED asset")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @PostMapping("/media/{publicId}/process")
+    public ResponseEntity<ApiResult<ProcessResponse>> retryProcessing(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable UUID publicId) {
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
+        ProcessResponse data = multipartUploadService.retryProcessing(courseId, publicId);
+        return ResponseEntity.status(202).body(ApiResult.<ProcessResponse>builder()
+                .success(true).statusCode(202).message("Requeued for transcoding").data(data).build());
+    }
+
+    // ── Stream URL ────────────────────────────────────────────────────────────────
+
+    @Operation(summary = "Get instructor stream URL for a READY video")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @GetMapping("/media/{publicId}/stream-url")
+    public ResponseEntity<ApiResult<StreamUrlResponse>> getStreamUrl(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable UUID publicId) {
+        authHelper.loadAndAuthorize(courseId, currentUser.getId());
+
+        MediaAsset asset = mediaAssetRepository
+                .findByPublicIdAndCourseIdAndIsDeletedFalse(publicId, courseId)
+                .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
+
+        if (asset.getUploadStatus() != UploadStatus.READY) {
+            return ResponseEntity.status(409).body(ApiResult.<StreamUrlResponse>builder()
+                    .success(false).statusCode(409)
+                    .message("Cannot get stream URL — asset status is " + asset.getUploadStatus())
+                    .data(null).build());
+        }
+
+        // Manifest key derived at runtime — never stored in DB
+        String manifestKey = String.format("courses/%s/videos/hls/%s/master.m3u8",
+                asset.getCourseId(), asset.getPublicId());
+        String manifestUrl = cdnBaseUrl + "/" + manifestKey;
+
+        StreamTokenService.StreamToken streamToken = streamTokenService.generate(asset.getPublicId());
+
+        StreamUrlResponse data = StreamUrlResponse.builder()
+                .manifestUrl(manifestUrl)
+                .token(streamToken.token())
+                .expiry(streamToken.expiry())
+                .build();
+
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
+    // -------------------------------------------------------------------------
+    // Mapper
+    // -------------------------------------------------------------------------
+
     private MediaAssetResponse mapToResponse(MediaAsset asset) {
         return MediaAssetResponse.builder()
-                .mediaId(asset.getId())
+                .publicId(asset.getPublicId())
                 .originalFilename(asset.getOriginalFilename())
-                .s3Key(asset.getS3Key())
                 .mimeType(asset.getMimeType())
                 .fileSizeBytes(asset.getFileSizeBytes())
                 .durationSeconds(asset.getDurationSeconds())
                 .uploadStatus(asset.getUploadStatus().name())
+                // Only expose failureReason when FAILED — it may contain internal details otherwise
+                .failureReason(asset.getUploadStatus().name().equals("FAILED") ? asset.getFailureReason() : null)
+                .createdAt(asset.getCreatedAt())
                 .build();
     }
 }

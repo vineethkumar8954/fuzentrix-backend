@@ -23,6 +23,9 @@ public class MediaAsset {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "public_id", nullable = false, unique = true, updatable = false)
+    private UUID publicId;
+
     @Column(name = "course_id", nullable = false)
     private UUID courseId;
 
@@ -44,14 +47,28 @@ public class MediaAsset {
     @Column(name = "duration_seconds")
     private Integer durationSeconds;
 
+    @Column(name = "upload_id")
+    private String uploadId;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "upload_status", nullable = false)
     @Builder.Default
-    private UploadStatus uploadStatus = UploadStatus.PROCESSING;
+    private UploadStatus uploadStatus = UploadStatus.UPLOADING;
 
     @Column(name = "failure_reason", columnDefinition = "TEXT")
     private String failureReason;
+
+    @Column(name = "transcode_started_at")
+    private OffsetDateTime transcodeStartedAt;
+
+    @Column(name = "transcode_ended_at")
+    private OffsetDateTime transcodeEndedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
 
     @Column(name = "is_deleted", nullable = false)
     @Builder.Default

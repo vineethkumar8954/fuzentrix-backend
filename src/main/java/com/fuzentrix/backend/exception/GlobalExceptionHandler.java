@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.core.task.TaskRejectedException;
+import java.util.concurrent.RejectedExecutionException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -92,6 +93,13 @@ public class GlobalExceptionHandler {
         log.warn("Upload executor queue full: {}", ex.getMessage());
         return ResponseEntity.status(503)
                 .body(ApiResult.error(503, "Upload service is busy — try again later"));
+    }
+
+    @ExceptionHandler(RejectedExecutionException.class)
+    public ResponseEntity<ApiResult<Void>> handleProcessingQueueFull(RejectedExecutionException ex) {
+        log.warn("Video processing executor queue full: {}", ex.getMessage());
+        return ResponseEntity.status(429)
+                .body(ApiResult.error(429, "Processing queue is full — try again later"));
     }
 
     @ExceptionHandler(Exception.class)

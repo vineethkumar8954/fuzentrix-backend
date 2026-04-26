@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @Schema(description = "Request body for updating a section item. itemType cannot be changed after creation.")
@@ -16,8 +18,8 @@ public class UpdateItemRequest {
     @Schema(description = "Item title", requiredMode = Schema.RequiredMode.REQUIRED)
     private String title;
 
-    @Schema(description = "Media asset ID — for VIDEO or RESOURCE (media file)")
-    private Long mediaAssetId;
+    @Schema(description = "Media asset public UUID — for VIDEO or RESOURCE (media file)")
+    private UUID mediaAssetPublicId;
 
     @Schema(description = "External URL — for RESOURCE LINK type")
     private String fileUrl;

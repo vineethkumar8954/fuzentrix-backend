@@ -5,14 +5,16 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @Builder
-@Schema(description = "Response returned immediately after upload is accepted for async processing")
+@Schema(description = "Response returned immediately after a single-part upload is accepted")
 public class MediaUploadAcceptedResponse {
 
-    @Schema(description = "Media asset ID — use this to poll for upload status")
-    private Long mediaId;
+    @Schema(description = "Public asset UUID — use this to poll for status or link to a course item")
+    private UUID publicId;
 
     @Schema(description = "Original uploaded filename")
     private String originalFilename;
@@ -20,6 +22,6 @@ public class MediaUploadAcceptedResponse {
     @Schema(description = "Server-generated S3 key")
     private String s3Key;
 
-    @Schema(description = "Upload status — always PROCESSING at this point", example = "PROCESSING")
+    @Schema(description = "Upload status — UPLOADING at this point for images/resources", example = "UPLOADING")
     private String uploadStatus;
 }

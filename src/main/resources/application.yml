@@ -41,6 +41,8 @@ logging:
     root: ERROR
     org.springframework.boot: INFO
     com.fuzentrix.backend.util.RequestLoggingFilter: INFO
+    com.fuzentrix.backend.service.media: INFO
+    com.fuzentrix.backend.service.MediaUploadService: INFO
 
 server:
   port: 8080
@@ -71,3 +73,17 @@ app:
       scheduled:
         enabled: false
       cron: "0 0 2 * * SUN"
+
+ffmpeg:
+  binary-path: ${FFMPEG_PATH:/usr/bin/ffmpeg}
+  timeout-seconds: 3600          # 1 hour — covers large files with -c:v copy
+
+video:
+  default-part-size-bytes: 16777216   # 16 MiB — Uppy default
+  min-part-size-bytes: 5242880        # 5 MiB — R2 hard minimum
+  transcode-poll-interval-ms: 30000   # 30 s — scheduler checks for UPLOADED assets
+
+cdn:
+  base-url: http://localhost:9000/fuzentrix  # local MinIO default; overridden per profile
+  token-secret: ${CDN_TOKEN_SECRET:change-me-in-production}
+  token-ttl-seconds: 14400            # 4 hours — covers longest lectures

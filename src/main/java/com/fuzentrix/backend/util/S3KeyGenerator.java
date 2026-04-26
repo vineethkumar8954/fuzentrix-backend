@@ -10,15 +10,27 @@ import java.util.UUID;
 public class S3KeyGenerator {
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
-        "mp4", "webm", "mov", "jpg", "jpeg", "png", "webp", "pdf"
+        "mp4", "webm", "mov", "jpg", "jpeg", "png", "webp", "pdf", "m3u8", "ts"
     );
-
-    // --- Key generation (server-side only, never from user input) ---
 
     public String generateKey(UUID courseId, String mimeType, String originalFilename) {
         String ext = validateAndGetExtension(originalFilename);
-        String folder = categorizeMime(mimeType);  // "videos", "images", or "resources"
+        String folder = categorizeMime(mimeType);
         return String.format("courses/%s/%s/%s.%s", courseId, folder, UUID.randomUUID(), ext);
+    }
+
+    public String generateKey(UUID courseId, String mimeType, String originalFilename, UUID assetId) {
+        String ext = validateAndGetExtension(originalFilename);
+        String folder = categorizeMime(mimeType);
+        return String.format("courses/%s/%s/%s.%s", courseId, folder, assetId, ext);
+    }
+
+    public String generateRawVideoKey(UUID courseId, UUID assetId) {
+        return String.format("courses/%s/videos/raw/%s.mp4", courseId, assetId);
+    }
+
+    public String generateHlsPrefix(UUID courseId, UUID assetId) {
+        return String.format("courses/%s/videos/hls/%s/", courseId, assetId);
     }
 
     public String generateQuizImageKey(UUID courseId, String originalFilename) {
@@ -26,19 +38,6 @@ public class S3KeyGenerator {
         return String.format("courses/%s/quiz-images/%s.%s", courseId, UUID.randomUUID(), ext);
     }
 
-    // --- Key validation (for any user-supplied S3 key) ---
-
-    /**
-     * Validates that a user-supplied S3 key is safe and scoped to the given course.
-     * Used when accepting thumbnailImgKey, attachedImageS3Key from request bodies.
-     *
-     * Checks:
-     * 1. No path traversal sequences ("..", "//", "\")
-     * 2. Starts with "courses/{courseId}/" (prevents cross-course access)
-     * 3. Extension is in the allowlist
-     * 4. Matches structure: courses/{id}/{subfolder}/{uuid}.{ext}
-     *    Allowed subfolders: videos, images, resources, quiz-images
-     */
     public void validateS3Key(String s3Key, UUID courseId) {
         if (s3Key == null || s3Key.isBlank()) {
             throw new BadRequestException("S3 key must not be empty");
@@ -58,14 +57,18 @@ public class S3KeyGenerator {
             throw new BadRequestException("S3 key has disallowed extension: " + ext);
         }
 
-        // Must match: courses/{id}/{subfolder}/{uuid}.{ext}
         String afterPrefix = s3Key.substring(expectedPrefix.length());
-        if (!afterPrefix.matches("(videos|images|resources|quiz-images)/[a-f0-9\\-]+\\.[a-z0-9]+")) {
+
+        boolean standardPath = afterPrefix.matches(
+            "(videos|images|resources|quiz-images)/[a-f0-9\\-]+\\.[a-z0-9]+"
+        );
+        boolean rawPath = afterPrefix.matches("videos/raw/[a-f0-9\\-]+\\.mp4");
+        boolean hlsPath = afterPrefix.matches("videos/hls/[a-f0-9\\-]+/[a-zA-Z0-9_%\\-]+\\.(m3u8|ts)");
+
+        if (!standardPath && !rawPath && !hlsPath) {
             throw new BadRequestException("S3 key does not match expected structure");
         }
     }
-
-    // --- Internal helpers ---
 
     private String categorizeMime(String mimeType) {
         if (mimeType.startsWith("video/")) return "videos";

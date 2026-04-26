@@ -14,6 +14,9 @@ logging:
     com.fuzentrix.backend: DEBUG
     com.fuzentrix.backend.util.RequestLoggingFilter: INFO
 
+cdn:
+  base-url: http://localhost:9000/fuzentrix  # TODO: replace with R2 non-prod public URL when CDN is configured
+
 cloudflare:
   r2:
     endpoint: https://945b72049a147b5fa4d1eb7ce242160e.r2.cloudflarestorage.com/fuzentrix-asset-non-prod

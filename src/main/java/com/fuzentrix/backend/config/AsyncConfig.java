@@ -4,13 +4,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
 @EnableAsync
+@EnableScheduling
 @Slf4j
 public class AsyncConfig {
 
@@ -25,6 +28,19 @@ public class AsyncConfig {
             log.warn("Upload queue full — rejecting task. Active={}, Queue={}", e.getActiveCount(), e.getQueue().size());
             throw new RejectedExecutionException("Upload service is busy — try again later");
         });
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean("videoProcessingExecutor")
+    public Executor videoProcessingExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(Runtime.getRuntime().availableProcessors() / 2);
+        executor.setMaxPoolSize(Runtime.getRuntime().availableProcessors());
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("video-transcode-");
+        // AbortPolicy throws RejectedExecutionException → mapped to HTTP 429 in GlobalExceptionHandler
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.initialize();
         return executor;
     }

@@ -1,7 +1,10 @@
 package com.fuzentrix.backend.enums;
 
 public enum UploadStatus {
+    UPLOADING,
+    UPLOADED,
     PROCESSING,
-    SUCCESS,
-    FAILED
+    READY,
+    FAILED,
+    SUCCESS
 }

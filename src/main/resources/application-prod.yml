@@ -18,6 +18,10 @@ app:
       # TODO: Change this to your actual production frontend URL
       allowed-origins: https://your-production-app.com
 
+cdn:
+  base-url: ${CDN_BASE_URL}      # Fail fast — set this env var in production
+  token-secret: ${CDN_TOKEN_SECRET}  # Fail fast — no fallback in production
+
 cloudflare:
   r2:
     endpoint: https://<YOUR_PROD_ACCOUNT_ID>.r2.cloudflarestorage.com

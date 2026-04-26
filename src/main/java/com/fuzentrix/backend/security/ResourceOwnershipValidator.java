@@ -47,10 +47,20 @@ public class ResourceOwnershipValidator {
     }
 
     /**
-     * Validates that mediaId belongs to courseId.
+     * Validates that mediaId (internal Long) belongs to courseId.
+     * Kept for internal callers (e.g. VideoProcessingService).
      */
     public MediaAsset validateMedia(Long mediaId, UUID courseId) {
         return mediaAssetRepository.findByIdAndCourseIdAndIsDeletedFalse(mediaId, courseId)
+                .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
+    }
+
+    /**
+     * Validates that a public UUID belongs to courseId.
+     * Used by all frontend-facing endpoints after the Long→UUID migration.
+     */
+    public MediaAsset validateMedia(UUID publicId, UUID courseId) {
+        return mediaAssetRepository.findByPublicIdAndCourseIdAndIsDeletedFalse(publicId, courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
     }
 }

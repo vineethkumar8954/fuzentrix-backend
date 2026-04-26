@@ -10,17 +10,19 @@ import com.fuzentrix.backend.enums.ResourceType;
 import com.fuzentrix.backend.enums.UploadStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
-import java.time.OffsetDateTime;
 import com.fuzentrix.backend.repository.*;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
 import com.fuzentrix.backend.service.CourseContentGuard;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InstructorItemService {
@@ -55,6 +57,7 @@ public class InstructorItemService {
         item.setUpdatedBy(userId);
         SectionItem savedItem = itemRepository.save(item);
 
+        log.debug("Created section item id={} type={} in course={}", savedItem.getId(), req.getItemType(), courseId);
         createContentForItem(savedItem, req, courseId);
 
         return toSectionItemResponse(savedItem);
@@ -143,22 +146,30 @@ public class InstructorItemService {
         return itemRepository.saveAll(reordered).stream().map(this::toSectionItemResponse).toList();
     }
 
+    // -------------------------------------------------------------------------
+    // Content creation / update helpers
+    // -------------------------------------------------------------------------
+
     private void createContentForItem(SectionItem item, CreateItemRequest req, UUID courseId) {
         switch (item.getItemType()) {
             case VIDEO -> {
-                MediaAsset asset = validateMediaForLinking(req.getMediaAssetId(), courseId);
+                MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
+                // s3Key is null until transcoding completes (READY); backfilled by VideoProcessingHelper.markReady()
                 videoContentRepository.save(VideoContent.builder()
                         .item(item)
-                        .s3Key(asset.getS3Key())
+                        .mediaAssetId(asset.getId())
+                        .s3Key(asset.getUploadStatus() == UploadStatus.READY ? asset.getS3Key() : null)
                         .build());
+                log.info("Linked video item id={} to mediaAsset publicId={} status={}",
+                        item.getId(), asset.getPublicId(), asset.getUploadStatus());
             }
             case RESOURCE -> {
-                String fileUrl;
                 ResourceType resourceType = req.getResourceType() != null
                         ? ResourceType.valueOf(req.getResourceType())
                         : null;
-                if (req.getMediaAssetId() != null) {
-                    MediaAsset asset = validateMediaForLinking(req.getMediaAssetId(), courseId);
+                String fileUrl;
+                if (req.getMediaAssetPublicId() != null) {
+                    MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
                     fileUrl = asset.getS3Key();
                 } else {
                     fileUrl = req.getFileUrl();
@@ -186,19 +197,25 @@ public class InstructorItemService {
     private void updateContentForItem(SectionItem item, UpdateItemRequest req, UUID courseId) {
         switch (item.getItemType()) {
             case VIDEO -> {
-                if (req.getMediaAssetId() != null) {
-                    MediaAsset asset = validateMediaForLinking(req.getMediaAssetId(), courseId);
+                if (req.getMediaAssetPublicId() != null) {
+                    MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
                     VideoContent video = videoContentRepository.findByItemId(item.getId())
                             .orElseThrow(() -> new ResourceNotFoundException("Video content not found"));
-                    video.setS3Key(asset.getS3Key());
+                    video.setMediaAssetId(asset.getId());
+                    // Only set s3Key immediately if already transcoded; otherwise wait for markReady()
+                    if (asset.getUploadStatus() == UploadStatus.READY) {
+                        video.setS3Key(asset.getS3Key());
+                    }
                     videoContentRepository.save(video);
+                    log.info("Re-linked video item id={} to mediaAsset publicId={} status={}",
+                            item.getId(), asset.getPublicId(), asset.getUploadStatus());
                 }
             }
             case RESOURCE -> {
                 ResourceContent resource = resourceContentRepository.findByItemId(item.getId())
                         .orElseThrow(() -> new ResourceNotFoundException("Resource content not found"));
-                if (req.getMediaAssetId() != null) {
-                    MediaAsset asset = validateMediaForLinking(req.getMediaAssetId(), courseId);
+                if (req.getMediaAssetPublicId() != null) {
+                    MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
                     resource.setFileUrl(asset.getS3Key());
                 } else if (req.getFileUrl() != null) {
                     resource.setFileUrl(req.getFileUrl());
@@ -230,12 +247,17 @@ public class InstructorItemService {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Response mappers
+    // -------------------------------------------------------------------------
+
     private ItemDetailResponse toItemDetailResponse(SectionItem item) {
         Map<String, Object> content = new LinkedHashMap<>();
         switch (item.getItemType()) {
             case VIDEO -> videoContentRepository.findByItemId(item.getId()).ifPresent(v -> {
                 content.put("s3Key", v.getS3Key());
                 content.put("durationSeconds", v.getDurationSeconds());
+                content.put("mediaAssetId", v.getMediaAssetId());
             });
             case RESOURCE -> resourceContentRepository.findByItemId(item.getId()).ifPresent(r -> {
                 content.put("fileUrl", r.getFileUrl());
@@ -271,21 +293,41 @@ public class InstructorItemService {
                 .build();
     }
 
-    private MediaAsset validateMediaForLinking(Long mediaAssetId, UUID courseId) {
-        MediaAsset asset = mediaAssetRepository.findByIdAndIsDeletedFalse(mediaAssetId)
+    // -------------------------------------------------------------------------
+    // Media asset validation
+    // -------------------------------------------------------------------------
+
+    /**
+     * Loads and validates a media asset for linking to a course item.
+     *
+     * Accepts assets in UPLOADED, PROCESSING, or READY status so instructors
+     * can attach a video before transcoding finishes. Rejects UPLOADING (parts
+     * still in flight) and FAILED (terminal error).
+     */
+    private MediaAsset validateMediaForLinking(UUID mediaAssetPublicId, UUID courseId) {
+        if (mediaAssetPublicId == null) {
+            throw new BadRequestException("mediaAssetPublicId is required for this item type");
+        }
+
+        MediaAsset asset = mediaAssetRepository.findByPublicIdAndIsDeletedFalse(mediaAssetPublicId)
                 .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
 
         if (!asset.getCourseId().equals(courseId)) {
+            // Do not reveal the asset exists in another course
             throw new ResourceNotFoundException("Media asset not found");
         }
 
-        if (asset.getUploadStatus() == UploadStatus.FAILED) {
+        UploadStatus status = asset.getUploadStatus();
+
+        if (status == UploadStatus.UPLOADING) {
+            throw new BadRequestException("Media asset is still uploading — complete the upload before linking");
+        }
+        if (status == UploadStatus.FAILED) {
             throw new BadRequestException("Media asset upload failed — please re-upload the file");
         }
-        if (asset.getUploadStatus() != UploadStatus.SUCCESS) {
-            throw new BadRequestException("Media asset upload is still processing — try again shortly");
-        }
+        // UPLOADED, PROCESSING, READY are all acceptable; s3Key will be backfilled when READY
 
+        log.debug("Media asset publicId={} validated for linking, status={}", mediaAssetPublicId, status);
         return asset;
     }
 }

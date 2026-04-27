@@ -43,8 +43,6 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.Valid;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -54,7 +52,7 @@ import java.util.UUID;
 @RequestMapping("/api/instructor/courses/{courseId}")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Media", description = "Media library and quiz image upload")
-public class MediaController {
+public class InstructorMediaController {
 
     private final MediaAssetRepository mediaAssetRepository;
     private final MediaUploadService mediaUploadService;
@@ -87,38 +85,12 @@ public class MediaController {
         authHelper.loadAndAuthorize(courseId, currentUser.getId());
         fileValidator.validate(file);
 
-        // Generate publicId first — same UUID is used in both the DB column and the S3 path
-        UUID publicId = UUID.randomUUID();
-        String s3Key = s3KeyGenerator.generateKey(courseId, file.getContentType(),
-                file.getOriginalFilename(), publicId);
-
-        MediaAsset asset = MediaAsset.builder()
-                .publicId(publicId)
-                .courseId(courseId)
-                .uploadedBy(currentUser.getId())
-                .originalFilename(file.getOriginalFilename())
-                .s3Key(s3Key)
-                .mimeType(file.getContentType())
-                .fileSizeBytes(file.getSize())
-                .build();
-        asset = mediaAssetRepository.save(asset);
-
-        Path tempFile;
-        try {
-            tempFile = Files.createTempFile("media-upload-", "-" + asset.getId());
-            file.transferTo(tempFile);
-        } catch (IOException e) {
-            throw new BadRequestException("Unable to read uploaded file");
-        }
-
-        log.info("Accepted upload for asset publicId={} courseId={} size={}", publicId, courseId, file.getSize());
-        mediaUploadService.processUpload(asset.getId(), tempFile, s3Key,
-                file.getContentType(), file.getSize());
+        MediaAsset asset = mediaUploadService.acceptUpload(courseId, currentUser.getId(), file);
 
         MediaUploadAcceptedResponse data = MediaUploadAcceptedResponse.builder()
-                .publicId(publicId)
+                .publicId(asset.getPublicId())
                 .originalFilename(asset.getOriginalFilename())
-                .s3Key(s3Key)
+                .s3Key(asset.getS3Key())
                 .uploadStatus(asset.getUploadStatus().name())
                 .build();
 
@@ -312,8 +284,7 @@ public class MediaController {
         }
 
         // Manifest key derived at runtime — never stored in DB
-        String manifestKey = String.format("courses/%s/videos/hls/%s/master.m3u8",
-                asset.getCourseId(), asset.getPublicId());
+        String manifestKey = s3KeyGenerator.generateHlsPrefix(asset.getCourseId(), asset.getPublicId()) + "master.m3u8";
         String manifestUrl = cdnBaseUrl + "/" + manifestKey;
 
         StreamTokenService.StreamToken streamToken = streamTokenService.generate(asset.getPublicId());

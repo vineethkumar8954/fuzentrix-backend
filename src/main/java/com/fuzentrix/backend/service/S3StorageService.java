@@ -207,12 +207,16 @@ public class S3StorageService implements StorageService {
             ListObjectsV2Iterable pages = s3Client.listObjectsV2Paginator(
                     ListObjectsV2Request.builder().bucket(bucketName).prefix(keyPrefix).build()
             );
-            // Paginator handles >1000 objects transparently
-            pages.stream()
-                    .flatMap(page -> page.contents().stream())
-                    .forEach(obj -> s3Client.deleteObject(
-                            DeleteObjectRequest.builder().bucket(bucketName).key(obj.key()).build()
-                    ));
+            // Paginator pages are ≤1000 objects — one batch delete call per page
+            pages.forEach(page -> {
+                List<ObjectIdentifier> keys = page.contents().stream()
+                        .map(obj -> ObjectIdentifier.builder().key(obj.key()).build())
+                        .toList();
+                if (!keys.isEmpty()) {
+                    s3Client.deleteObjects(r -> r.bucket(bucketName)
+                            .delete(d -> d.objects(keys)));
+                }
+            });
             log.info("Deleted all objects under prefix={}", keyPrefix);
         } catch (Exception e) {
             log.error("deletePrefix failed for prefix={}: {}", keyPrefix, e.getMessage());

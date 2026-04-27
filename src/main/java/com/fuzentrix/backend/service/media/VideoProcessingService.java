@@ -4,6 +4,7 @@ import com.fuzentrix.backend.entity.MediaAsset;
 import com.fuzentrix.backend.exception.TranscodeException;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
 import com.fuzentrix.backend.service.StorageService;
+import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -32,6 +33,7 @@ public class VideoProcessingService {
     private final FFmpegRunner ffmpegRunner;
     private final HlsUploader hlsUploader;
     private final VideoProcessingHelper helper;
+    private final S3KeyGenerator s3KeyGenerator;
 
     // Injected explicitly so HlsUploader's streaming upload runs on the same controlled thread pool
     // as the transcode job — not on ForkJoinPool.commonPool() which is shared across the entire JVM.
@@ -80,7 +82,7 @@ public class VideoProcessingService {
             storage.downloadToFile(asset.getS3Key(), rawFile);
             log.info("[VideoProcessing] Download complete — {}ms", System.currentTimeMillis() - downloadStart);
 
-            String hlsPrefix = String.format("courses/%s/videos/hls/%s/", asset.getCourseId(), asset.getPublicId());
+            String hlsPrefix = s3KeyGenerator.generateHlsPrefix(asset.getCourseId(), asset.getPublicId());
             AtomicBoolean ffmpegDone = new AtomicBoolean(false);
             // workDir is effectively final — tmpDir cannot be captured directly because it is
             // assigned twice (null then the actual path), which violates lambda capture rules.
@@ -105,7 +107,7 @@ public class VideoProcessingService {
             // HlsUploader only deletes master.m3u8 AFTER polling ffmpegDone == true (in its
             // flush block). Setting ffmpegDone AFTER parsing is therefore safe by happens-before.
             // ────────────────────────────────────────────────────────────────────────────────
-            int durationSeconds = parseDuration(manifest);
+            Integer durationSeconds = parseDuration(manifest);
             log.info("[VideoProcessing] Parsed duration: {}s — signalling uploader to flush", durationSeconds);
 
             ffmpegDone.set(true);  // signal uploader to flush last segment + manifest — MUST come after parseDuration()
@@ -129,7 +131,7 @@ public class VideoProcessingService {
         }
     }
 
-    private int parseDuration(Path manifest) {
+    private Integer parseDuration(Path manifest) {
         try {
             String content = Files.readString(manifest);
             Pattern p = Pattern.compile("#EXTINF:([\\d.]+),");
@@ -139,7 +141,7 @@ public class VideoProcessingService {
             return (int) Math.round(total);
         } catch (Exception e) {
             log.warn("[VideoProcessing] Could not parse HLS manifest duration: {}", e.getMessage());
-            return 0;
+            return null;
         }
     }
 }

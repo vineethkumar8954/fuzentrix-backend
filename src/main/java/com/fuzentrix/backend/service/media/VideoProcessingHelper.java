@@ -38,7 +38,7 @@ public class VideoProcessingHelper {
      * Must run in its own transaction so the @Modifying bulk update is applied correctly.
      */
     @Transactional
-    public void markReady(Long mediaId, MediaAsset asset, String manifestKey, int durationSeconds) {
+    public void markReady(Long mediaId, MediaAsset asset, String manifestKey, Integer durationSeconds) {
         asset.setUploadStatus(UploadStatus.READY);
         asset.setDurationSeconds(durationSeconds);
         asset.setTranscodeEndedAt(OffsetDateTime.now());

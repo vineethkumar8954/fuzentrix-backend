@@ -2,8 +2,10 @@ package com.fuzentrix.backend.service;
 
 import com.fuzentrix.backend.entity.MediaAsset;
 import com.fuzentrix.backend.enums.UploadStatus;
+import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
+import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -12,11 +14,13 @@ import org.springframework.retry.annotation.Recover;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 
 @Service
 @Slf4j
@@ -24,6 +28,7 @@ public class MediaUploadService {
 
     private final StorageService storageService;
     private final MediaAssetRepository mediaAssetRepository;
+    private final S3KeyGenerator s3KeyGenerator;
 
     // Self-injection: forces calls to uploadWithRetry() to go through the Spring proxy,
     // so the @Retryable AOP interceptor is active on the background thread.
@@ -31,9 +36,46 @@ public class MediaUploadService {
     @Autowired
     private MediaUploadService self;
 
-    public MediaUploadService(StorageService storageService, MediaAssetRepository mediaAssetRepository) {
+    public MediaUploadService(StorageService storageService, MediaAssetRepository mediaAssetRepository,
+                              S3KeyGenerator s3KeyGenerator) {
         this.storageService = storageService;
         this.mediaAssetRepository = mediaAssetRepository;
+        this.s3KeyGenerator = s3KeyGenerator;
+    }
+
+    /**
+     * Builds and persists the MediaAsset record, writes the file to a temp path,
+     * then dispatches the async S3 upload. Returns the saved asset so the caller
+     * can build its response without knowing the internals.
+     */
+    public MediaAsset acceptUpload(UUID courseId, UUID uploadedBy, MultipartFile file) {
+        UUID publicId = UUID.randomUUID();
+        String s3Key = s3KeyGenerator.generateKeyForAsset(courseId, file.getContentType(),
+                file.getOriginalFilename(), publicId);
+
+        MediaAsset asset = MediaAsset.builder()
+                .publicId(publicId)
+                .courseId(courseId)
+                .uploadedBy(uploadedBy)
+                .originalFilename(file.getOriginalFilename())
+                .s3Key(s3Key)
+                .mimeType(file.getContentType())
+                .fileSizeBytes(file.getSize())
+                .build();
+        asset = mediaAssetRepository.save(asset);
+
+        Path tempFile;
+        try {
+            tempFile = Files.createTempFile("media-upload-", "-" + asset.getId());
+            file.transferTo(tempFile);
+        } catch (IOException e) {
+            throw new BadRequestException("Unable to read uploaded file");
+        }
+
+        log.info("Accepted upload for asset publicId={} courseId={} size={}", publicId, courseId, file.getSize());
+        self.processUpload(asset.getId(), tempFile, s3Key, file.getContentType(), file.getSize());
+
+        return asset;
     }
 
     /**
@@ -63,7 +105,7 @@ public class MediaUploadService {
     /**
      * Retryable upload method — called via self-injection proxy.
      * 3 attempts with exponential backoff: 2s → 4s → 8s.
-     * On success: updates upload_status = SUCCESS.
+     * On success: updates upload_status = READY.
      * On permanent failure: @Recover handles it.
      *
      * MUST be called via self.uploadWithRetry() — direct call bypasses AOP proxy.

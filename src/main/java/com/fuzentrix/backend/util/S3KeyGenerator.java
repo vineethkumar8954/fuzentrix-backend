@@ -19,7 +19,7 @@ public class S3KeyGenerator {
         return String.format("courses/%s/%s/%s.%s", courseId, folder, UUID.randomUUID(), ext);
     }
 
-    public String generateKey(UUID courseId, String mimeType, String originalFilename, UUID assetId) {
+    public String generateKeyForAsset(UUID courseId, String mimeType, String originalFilename, UUID assetId) {
         String ext = validateAndGetExtension(originalFilename);
         String folder = categorizeMime(mimeType);
         return String.format("courses/%s/%s/%s.%s", courseId, folder, assetId, ext);

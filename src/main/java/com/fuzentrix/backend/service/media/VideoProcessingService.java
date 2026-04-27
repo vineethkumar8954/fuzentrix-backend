@@ -6,6 +6,7 @@ import com.fuzentrix.backend.repository.MediaAssetRepository;
 import com.fuzentrix.backend.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,6 +32,11 @@ public class VideoProcessingService {
     private final FFmpegRunner ffmpegRunner;
     private final HlsUploader hlsUploader;
     private final VideoProcessingHelper helper;
+
+    // Injected explicitly so HlsUploader's streaming upload runs on the same controlled thread pool
+    // as the transcode job — not on ForkJoinPool.commonPool() which is shared across the entire JVM.
+    @Qualifier("videoProcessingExecutor")
+    private final Executor videoProcessingExecutor;
 
     /**
      * Full transcode pipeline for one asset. Called exclusively by TranscodeScheduler.
@@ -79,8 +86,11 @@ public class VideoProcessingService {
             // assigned twice (null then the actual path), which violates lambda capture rules.
             final Path workDir = tmpDir;
             log.info("[VideoProcessing] Starting HLS uploader (pipeline mode) — prefix={}", hlsPrefix);
+            // Use the named executor — NOT ForkJoinPool.commonPool() — so disk-heavy segment
+            // uploads don't contend with unrelated JVM async work under load.
             CompletableFuture<Void> uploadFuture = CompletableFuture.runAsync(
-                () -> hlsUploader.streamingUpload(workDir, hlsPrefix, ffmpegDone)
+                () -> hlsUploader.streamingUpload(workDir, hlsPrefix, ffmpegDone),
+                videoProcessingExecutor
             );
 
             // Run FFmpeg — blocks until transcode completes
@@ -90,12 +100,15 @@ public class VideoProcessingService {
             ffmpegRunner.runHls(rawFile, manifest);
             log.info("[VideoProcessing] FFmpeg finished — {}ms", System.currentTimeMillis() - ffmpegStart);
 
-            // Parse duration BEFORE signaling the uploader — the uploader deletes master.m3u8
-            // as part of flushing, so reading after join() would always get NoSuchFileException.
+            // ── Ordering guarantee (race-safe) ───────────────────────────────────────────────
+            // parseDuration() reads master.m3u8 HERE, while ffmpegDone is still false.
+            // HlsUploader only deletes master.m3u8 AFTER polling ffmpegDone == true (in its
+            // flush block). Setting ffmpegDone AFTER parsing is therefore safe by happens-before.
+            // ────────────────────────────────────────────────────────────────────────────────
             int durationSeconds = parseDuration(manifest);
             log.info("[VideoProcessing] Parsed duration: {}s — signalling uploader to flush", durationSeconds);
 
-            ffmpegDone.set(true);  // signal uploader to flush last segment + manifest
+            ffmpegDone.set(true);  // signal uploader to flush last segment + manifest — MUST come after parseDuration()
 
             log.info("[VideoProcessing] Waiting for segment uploads to complete...");
             uploadFuture.join();

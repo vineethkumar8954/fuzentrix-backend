@@ -4,6 +4,7 @@ import com.fuzentrix.backend.enums.UploadStatus;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,11 @@ public class TranscodeScheduler {
      */
     @Scheduled(fixedDelayString = "${video.transcode-poll-interval-ms:30000}")
     @Transactional
+    @SchedulerLock(
+        name = "TranscodeScheduler_poll",
+        lockAtMostFor  = "${ffmpeg.timeout-seconds:3600}s", // auto-releases after max transcode time so crashed pods don't block forever
+        lockAtLeastFor = "PT29S"                           // prevents double-entry within one 30s poll window
+    )
     public void poll() {
         if (mediaAssetRepository.existsByUploadStatus(UploadStatus.PROCESSING)) {
             log.info("[TranscodeScheduler] Poll: transcode already in progress — skipping");
@@ -79,6 +85,11 @@ public class TranscodeScheduler {
      */
     @Scheduled(fixedDelay = 300_000)
     @Transactional
+    @SchedulerLock(
+        name = "TranscodeScheduler_sweepStuck",
+        lockAtMostFor  = "PT4M",  // sweep is instant; 4 min ceiling handles slow DB under load
+        lockAtLeastFor = "PT10S"
+    )
     public void sweepStuckProcessing() {
         OffsetDateTime cutoff = OffsetDateTime.now().minusSeconds(ffmpegTimeoutSeconds + 300);
         int count = mediaAssetRepository.resetStuckProcessingAssets(

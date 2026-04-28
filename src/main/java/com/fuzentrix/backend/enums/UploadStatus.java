@@ -5,6 +5,5 @@ public enum UploadStatus {
     UPLOADED,
     PROCESSING,
     READY,
-    FAILED,
-    SUCCESS
+    FAILED
 }

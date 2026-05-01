@@ -7,3 +7,20 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+logging:
+  level:
+    root: ERROR
+    com.fuzentrix.backend: DEBUG
+    com.fuzentrix.backend.util.RequestLoggingFilter: INFO
+
+cdn:
+  base-url: http://localhost:9000/fuzentrix  # TODO: replace with R2 non-prod public URL when CDN is configured
+
+cloudflare:
+  r2:
+    endpoint: https://945b72049a147b5fa4d1eb7ce242160e.r2.cloudflarestorage.com/fuzentrix-asset-non-prod
+    access-key: a1c2997a8af517781cb47ee776d40b75
+    secret-key: bb9c0d48dbb0b03d40f522b0735acc2d15699ed27b8580db179e0e8b6269099f
+    bucket-name: fuzentrix-asset-non-prod
+    region: auto

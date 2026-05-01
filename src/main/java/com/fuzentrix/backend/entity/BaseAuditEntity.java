@@ -28,4 +28,10 @@ public abstract class BaseAuditEntity {
 
     @Column(name = "updated_by")
     private UUID updatedBy;
+
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
 }

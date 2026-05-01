@@ -14,6 +14,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
+    // Used by PermissionResolver.hasRole() — traverses User.roles collection
+    boolean existsByIdAndRolesName(UUID userId, String roleName);
+
     /**
      * Fetches a user with all authority-related associations eagerly loaded in a single query,
      * eliminating the N+1 problem that arises when loading roles → permissions → userPermissions

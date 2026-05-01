@@ -5,6 +5,7 @@ import com.fuzentrix.backend.dto.ProfileDto;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
 import com.fuzentrix.backend.exception.NotFoundException;
+import com.fuzentrix.backend.exception.StorageException;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.UUID;
 
 @Service
@@ -20,7 +22,7 @@ import java.util.UUID;
 public class UserProfileService {
 
     private final UserProfileRepository userProfileRepository;
-    private final MinioService minioService;
+    private final StorageService storageService;
 
     @Transactional
     public void createProfile(User user, AuthDto.RegisterRequest request) {
@@ -110,12 +112,15 @@ public class UserProfileService {
         }
 
         String extension = getFileExtension(file.getOriginalFilename());
-        String folderPath = "profiles/" + userId.toString();
-        String filename = "avatar" + extension;
+        String key = "profiles/" + userId + "/avatar" + extension;
 
-        String uploadedKey = minioService.uploadFile(folderPath, filename, file);
+        try {
+            storageService.uploadStream(key, file.getInputStream(), file.getSize(), file.getContentType());
+        } catch (IOException e) {
+            throw new StorageException("Failed to read uploaded file", e);
+        }
 
-        profile.setAvatarImgKey(uploadedKey);
+        profile.setAvatarImgKey(key);
         userProfileRepository.save(profile);
     }
 
@@ -123,7 +128,7 @@ public class UserProfileService {
         if (avatarImgKey == null || avatarImgKey.isEmpty()) {
             return null;
         }
-        return minioService.getPresignedUrl(avatarImgKey);
+        return storageService.getPresignedUrl(avatarImgKey);
     }
 
     private String getFileExtension(String filename) {

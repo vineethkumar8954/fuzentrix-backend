@@ -4,6 +4,8 @@ import com.fuzentrix.backend.enums.ResourceType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "resource_contents")
@@ -26,10 +28,8 @@ public class ResourceContent {
     @Column(name = "file_url")
     private String fileUrl;
 
-    @Column(name = "file_size_bytes")
-    private Long fileSizeBytes;
-
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "resource_type")
     private ResourceType resourceType;
 }

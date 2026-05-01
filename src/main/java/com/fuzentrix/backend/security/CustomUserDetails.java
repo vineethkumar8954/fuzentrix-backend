@@ -6,17 +6,12 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-public class CustomUserDetails implements UserDetails, Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class CustomUserDetails implements UserDetails {
 
     private final User user;
 
@@ -36,8 +31,10 @@ public class CustomUserDetails implements UserDetails, Serializable {
     public Collection<? extends GrantedAuthority> getAuthorities() {
         Set<GrantedAuthority> authorities = new HashSet<>();
 
-        // Add permissions from roles
+        // Add role grants (ROLE_ prefix required for hasRole/hasAnyRole checks)
+        // and permissions derived from each role
         user.getRoles().forEach(role -> {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
             role.getPermissions().forEach(permission -> {
                 authorities.add(new SimpleGrantedAuthority(permission.getName()));
             });

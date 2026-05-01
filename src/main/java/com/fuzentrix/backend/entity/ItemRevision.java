@@ -4,6 +4,8 @@ import com.fuzentrix.backend.enums.PublishStatus;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -35,6 +37,7 @@ public class ItemRevision extends BaseAuditEntity {
     private String proposedPayload; // Can be improved with custom Jackson mapping later
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private PublishStatus status;
 
     @Column(name = "reviewer_id")

@@ -38,11 +38,13 @@ public class Enrollment {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "enrollment_status")
     @Builder.Default
     private EnrollmentStatus status = EnrollmentStatus.ACTIVE;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "enrollment_type")
     @Builder.Default
     private EnrollmentType type = EnrollmentType.MANUAL_ADMIN;
 
@@ -58,4 +60,17 @@ public class Enrollment {
 
     @Column(name = "completed_at")
     private OffsetDateTime completedAt;
+
+    @Column(name = "completed_items_count", nullable = false)
+    @Builder.Default
+    private Integer completedItemsCount = 0;
+
+    @Column(name = "last_accessed_at")
+    private OffsetDateTime lastAccessedAt;
+
+    @Column(name = "progress_recalculated_at")
+    private OffsetDateTime progressRecalculatedAt;
+
+    @Column(name = "updated_at")
+    private OffsetDateTime updatedAt;
 }

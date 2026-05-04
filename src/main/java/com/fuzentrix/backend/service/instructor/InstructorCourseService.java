@@ -7,6 +7,7 @@ import com.fuzentrix.backend.dto.response.CourseDetailResponse;
 import com.fuzentrix.backend.dto.response.CourseResponse;
 import com.fuzentrix.backend.entity.Course;
 import com.fuzentrix.backend.entity.User;
+import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.StatusAction;
 import com.fuzentrix.backend.exception.BadRequestException;
@@ -14,6 +15,7 @@ import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import java.time.OffsetDateTime;
 import com.fuzentrix.backend.repository.CourseSectionRepository;
 import com.fuzentrix.backend.repository.CourseRepository;
+import com.fuzentrix.backend.repository.EnrollmentRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
@@ -38,6 +40,7 @@ public class InstructorCourseService {
     private final UserRepository userRepository;
     private final CourseSectionRepository sectionRepository;
     private final SectionItemRepository itemRepository;
+    private final EnrollmentRepository enrollmentRepository;
     private final CourseAuthorizationHelper authHelper;
     private final CourseStatusStateMachine stateMachine;
     private final S3KeyGenerator s3KeyGenerator;
@@ -157,6 +160,11 @@ public class InstructorCourseService {
         if (action == StatusAction.APPROVE) {
             sectionRepository.updateStatusByCourseId(courseId, PublishStatus.PUBLISHED);
             itemRepository.updateStatusByCourseId(courseId, PublishStatus.PUBLISHED);
+            int resetCount = enrollmentRepository.resetCompletedEnrollments(
+                    courseId, EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED);
+            if (resetCount > 0) {
+                log.info("Reset {} COMPLETED enrollments to ACTIVE for course {} after publish", resetCount, courseId);
+            }
         }
 
         return toCourseResponse(courseRepository.save(course));

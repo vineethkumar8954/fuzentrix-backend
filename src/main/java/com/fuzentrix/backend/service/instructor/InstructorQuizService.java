@@ -169,7 +169,7 @@ public class InstructorQuizService {
 
     private void validateOptions(QuestionType type, List<QuestionOptionRequest> options) {
         if (type == QuestionType.SHORT_ANSWER) {
-            return;
+            throw new BadRequestException("SHORT_ANSWER questions are not supported");
         }
         if (options == null || options.size() < 2) {
             throw new BadRequestException("At least 2 options are required for " + type);

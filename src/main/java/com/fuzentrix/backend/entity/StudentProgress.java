@@ -36,6 +36,7 @@ public class StudentProgress {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "progress_status")
     @Builder.Default
     private ProgressStatus status = ProgressStatus.NOT_STARTED;
 
@@ -48,4 +49,18 @@ public class StudentProgress {
 
     @Column(name = "completed_at")
     private OffsetDateTime completedAt;
+
+    @Column(name = "highest_watched_position_seconds", nullable = false)
+    @Builder.Default
+    private Integer highestWatchedPositionSeconds = 0;
+
+    @Column(name = "watched_seconds_total", nullable = false)
+    @Builder.Default
+    private Integer watchedSecondsTotal = 0;
+
+    @Column(name = "last_interaction_at")
+    private OffsetDateTime lastInteractionAt;
+
+    @Column(name = "completion_source", length = 30)
+    private String completionSource;
 }

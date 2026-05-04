@@ -38,12 +38,12 @@ public class ReviewLog {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "previous_status")
+    @Column(name = "previous_status", columnDefinition = "publish_status")
     private PublishStatus previousStatus;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "new_status")
+    @Column(name = "new_status", columnDefinition = "publish_status")
     private PublishStatus newStatus;
 
     @Column(name = "feedback_comments", columnDefinition = "TEXT")

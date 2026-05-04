@@ -43,6 +43,7 @@ public class CourseSection extends BaseAuditEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "publish_status")
     @Builder.Default
     private PublishStatus status = PublishStatus.DRAFT;
 

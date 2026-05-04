@@ -30,6 +30,6 @@ public class ResourceContent {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "resource_type")
+    @Column(name = "resource_type", columnDefinition = "resource_type")
     private ResourceType resourceType;
 }

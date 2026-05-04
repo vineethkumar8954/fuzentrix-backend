@@ -37,4 +37,7 @@ public interface CourseSectionRepository extends JpaRepository<CourseSection, Lo
            "GROUP BY s.id")
     List<Object[]> countItemsByCourseId(@Param("courseId") UUID courseId,
                                          @Param("published") PublishStatus published);
+
+    List<CourseSection> findByCourseIdAndIsDeletedFalseAndStatusOrderBySortOrderAsc(
+            UUID courseId, PublishStatus status);
 }

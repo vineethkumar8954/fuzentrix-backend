@@ -1,6 +1,7 @@
 package com.fuzentrix.backend.repository;
 
 import com.fuzentrix.backend.entity.SectionItem;
+import com.fuzentrix.backend.enums.ItemType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -39,4 +40,47 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
     void softDeleteBySectionId(@Param("sectionId") Long sectionId,
                                 @Param("now") OffsetDateTime now,
                                 @Param("userId") UUID userId);
+
+    @Query("""
+        SELECT si FROM SectionItem si
+        JOIN si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND cs.status = :published
+        ORDER BY cs.sortOrder ASC, si.sortOrder ASC
+        """)
+    List<SectionItem> findPublishedItemsForCourse(
+            @Param("courseId") UUID courseId,
+            @Param("published") PublishStatus published);
+
+    @Query("""
+        SELECT COUNT(si) FROM SectionItem si
+        JOIN si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND cs.status = :published
+          AND si.itemType <> :codingTask
+        """)
+    int countTotalCompletableItems(
+            @Param("courseId") UUID courseId,
+            @Param("published") PublishStatus published,
+            @Param("codingTask") ItemType codingTask);
+
+    @Query("""
+        SELECT si FROM SectionItem si
+        JOIN FETCH si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND cs.status = :published
+        ORDER BY cs.sortOrder ASC, si.sortOrder ASC
+        """)
+    List<SectionItem> findPublishedItemsWithSectionForCourse(
+            @Param("courseId") UUID courseId,
+            @Param("published") PublishStatus published);
 }

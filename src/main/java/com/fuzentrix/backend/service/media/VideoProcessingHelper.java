@@ -40,6 +40,7 @@ public class VideoProcessingHelper {
     @Transactional
     public void markReady(Long mediaId, MediaAsset asset, String manifestKey, Integer durationSeconds) {
         asset.setUploadStatus(UploadStatus.READY);
+        asset.setS3Key(manifestKey);
         asset.setDurationSeconds(durationSeconds);
         asset.setTranscodeEndedAt(OffsetDateTime.now());
         mediaAssetRepository.save(asset);

@@ -56,7 +56,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping
     public ResponseEntity<ApiResult<List<SectionResponse>>> listSections(
             @AuthenticationPrincipal CustomUserDetails currentUser,

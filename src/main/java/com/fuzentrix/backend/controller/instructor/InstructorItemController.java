@@ -60,7 +60,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course or section not found")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/sections/{sectionId}/items")
     public ResponseEntity<ApiResult<List<SectionItemResponse>>> listItems(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -76,7 +76,7 @@ public class InstructorItemController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course or item not found")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/items/{itemId}")
     public ResponseEntity<ApiResult<ItemDetailResponse>> getItem(
             @AuthenticationPrincipal CustomUserDetails currentUser,

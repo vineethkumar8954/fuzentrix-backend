@@ -60,7 +60,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "200", description = "Course list returned"),
         @ApiResponse(responseCode = "400", description = "Invalid parameters")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/courses")
     public ResponseEntity<ApiResult<?>> listCourses(
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -89,7 +89,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "403", description = "Not authorized for this course"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseDetailResponse>> getCourse(
             @AuthenticationPrincipal CustomUserDetails currentUser,

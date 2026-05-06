@@ -1,7 +1,8 @@
 package com.fuzentrix.backend.service;
 
-import com.fuzentrix.backend.dto.AuthDto;
 import com.fuzentrix.backend.dto.ProfileDto;
+import com.fuzentrix.backend.dto.auth.CompleteSignupRequest;
+import com.fuzentrix.backend.dto.auth.RegisterRequest;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
 import com.fuzentrix.backend.exception.NotFoundException;
@@ -25,22 +26,41 @@ public class UserProfileService {
     private final StorageService storageService;
 
     @Transactional
-    public void createProfile(User user, AuthDto.RegisterRequest request) {
-    UserProfile profile = UserProfile.builder()
-        .user(user)
-        .fullName(request.getFullName())
-        .mobileNumber(request.getMobileNumber())
-        .collegeName(request.getCollege())
-        .degree(request.getDegree())
-        .branch(request.getBranch())
-        .semesterOrYear(request.getSemesterOrYear())
-        .organization(request.getOrganization())
-        .designation(request.getDesignation())
-        .expertiseArea(request.getExpertiseArea())
-        .build();
+    public void createProfile(User user, RegisterRequest request) {
+        UserProfile profile = UserProfile.builder()
+            .user(user)
+            .fullName(request.getFullName())
+            .mobileNumber(request.getMobileNumber())
+            .collegeName(request.getCollege())
+            .degree(request.getDegree())
+            .branch(request.getBranch())
+            .semesterOrYear(request.getSemesterOrYear())
+            .organization(request.getOrganization())
+            .designation(request.getDesignation())
+            .expertiseArea(request.getExpertiseArea())
+            .build();
 
-    userProfileRepository.save(profile);
-}
+        userProfileRepository.save(profile);
+    }
+
+    @Transactional
+    public void createProfile(User user, CompleteSignupRequest request, String mobileNumber) {
+        UserProfile profile = UserProfile.builder()
+                .user(user)
+                .fullName(request.getFullName())
+                .mobileNumber(mobileNumber)
+                .collegeName(request.getCollege())
+                .degree(request.getDegree())
+                .branch(request.getBranch())
+                .semesterOrYear(request.getSemesterOrYear())
+                .organization(request.getOrganization())
+                .designation(request.getDesignation())
+                .expertiseArea(request.getExpertiseArea())
+                .extendedData(request.getExtendedData())
+                .build();
+
+        userProfileRepository.save(profile);
+    }
 
     @Transactional(readOnly = true)
     public ProfileDto.ProfileResponse getProfile(UUID userId) {

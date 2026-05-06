@@ -1,6 +1,7 @@
 package com.fuzentrix.backend.service;
 
-import com.fuzentrix.backend.dto.AuthDto;
+import com.fuzentrix.backend.dto.auth.LoginRequest;
+import com.fuzentrix.backend.dto.auth.RegisterRequest;
 import com.fuzentrix.backend.entity.Role;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserSession;
@@ -8,11 +9,13 @@ import com.fuzentrix.backend.exception.ConflictException;
 import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserSessionRepository;
 import com.fuzentrix.backend.service.UserProfileService;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.JwtService;
 import com.fuzentrix.backend.security.TokenHashUtil;
+import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,6 +44,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
     private final UserProfileService userProfileService;
+    private final UserProfileRepository userProfileRepository;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
@@ -52,12 +56,14 @@ public class AuthService {
     private boolean cookieSecure;
 
     @Transactional
-    public void login(AuthDto.LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+    public void login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        String normalizedEmail = IdentityNormalizationUtil.normalizeEmail(request.getEmail());
+
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(normalizedEmail, request.getPassword())
         );
 
-        User user = userRepository.findByEmail(request.getEmail()).orElseThrow();
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElseThrow();
         CustomUserDetails userDetails = new CustomUserDetails(user);
 
         // Clean up expired/revoked sessions for this user before creating a new one
@@ -81,16 +87,25 @@ public class AuthService {
     }
 
     @Transactional
-    public void register(AuthDto.RegisterRequest request) {
-        if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+    public void register(RegisterRequest request) {
+        String normalizedEmail = IdentityNormalizationUtil.normalizeEmail(request.getEmail());
+        String normalizedMobile = request.getMobileNumber() == null || request.getMobileNumber().isBlank()
+                ? null
+                : IdentityNormalizationUtil.normalizeIndianMobile(request.getMobileNumber());
+
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ConflictException("Email is already registered");
+        }
+
+        if (normalizedMobile != null && userProfileRepository.existsByMobileNumber(normalizedMobile)) {
+            throw new ConflictException("Mobile number is already registered");
         }
 
         Role studentRole = roleRepository.findByName("STUDENT")
                 .orElseThrow(() -> new UnauthorizedException("Default STUDENT role not found"));
 
         User user = User.builder()
-                .email(request.getEmail())
+                .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .isActive(true)
                 .build();
@@ -98,7 +113,20 @@ public class AuthService {
         user.getRoles().add(studentRole);
 
         userRepository.save(user);
-        userProfileService.createProfile(user, request);
+        RegisterRequest normalizedRequest = new RegisterRequest(
+                request.getFullName(),
+                normalizedEmail,
+                request.getPassword(),
+                normalizedMobile,
+                request.getCollege(),
+                request.getDegree(),
+                request.getBranch(),
+                request.getSemesterOrYear(),
+                request.getOrganization(),
+                request.getDesignation(),
+                request.getExpertiseArea()
+        );
+        userProfileService.createProfile(user, normalizedRequest);
     }
 
     @Transactional

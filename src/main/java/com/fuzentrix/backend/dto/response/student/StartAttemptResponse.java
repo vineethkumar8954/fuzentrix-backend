@@ -13,7 +13,7 @@ import java.util.List;
 public class StartAttemptResponse {
     private Long attemptId;
     private int attemptNumber;
-    private int timeLimitSeconds;
+    private Integer timeLimitSeconds;
     private OffsetDateTime startedAt;
     private OffsetDateTime expiresAt;
     private List<QuestionForAttempt> questions;

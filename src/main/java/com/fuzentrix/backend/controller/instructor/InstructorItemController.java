@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/instructor/courses/{courseId}")
+@RequestMapping("/api/v1/instructor/courses/{courseId}")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Items", description = "Section item management (VIDEO, RESOURCE, QUIZ, CODING_TASK)")
 public class InstructorItemController {

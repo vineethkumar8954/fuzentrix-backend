@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/media")
+@RequestMapping("/api/v1/media")
 @RequiredArgsConstructor
 public class MediaController {
 

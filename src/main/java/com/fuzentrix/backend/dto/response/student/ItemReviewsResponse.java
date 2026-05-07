@@ -19,8 +19,8 @@ public class ItemReviewsResponse {
     private long totalReviews;
     private Map<Integer, Long> ratingDistribution;
     private List<ReviewListItem> content;
-    private int page;
-    private int size;
+    private Integer page;
+    private Integer size;
     private long totalElements;
     private int totalPages;
 }

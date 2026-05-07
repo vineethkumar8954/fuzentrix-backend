@@ -38,7 +38,7 @@ public class ItemReviewService {
         Enrollment enrollment = itemService.requireActiveEnrollment(userId, courseId);
         SectionItem item = requirePublishedItem(itemId, courseId);
 
-        checkReviewEligibility(enrollment, item, userId);
+        checkReviewEligibility(enrollment, item);
 
         Optional<ItemReview> existing = reviewRepository.findByItemIdAndStudentId(itemId, userId);
         boolean isNew = existing.isEmpty();
@@ -71,6 +71,7 @@ public class ItemReviewService {
     @Transactional(readOnly = true)
     public ReviewResponse getOwnReview(UUID courseId, Long itemId, UUID userId) {
         itemService.requireActiveEnrollment(userId, courseId);
+        requirePublishedItem(itemId, courseId);
 
         return reviewRepository.findByItemIdAndStudentId(itemId, userId)
                 .map(this::toReviewResponse)
@@ -80,6 +81,7 @@ public class ItemReviewService {
     @Transactional
     public void deleteOwnReview(UUID courseId, Long itemId, UUID userId) {
         itemService.requireActiveEnrollment(userId, courseId);
+        requirePublishedItem(itemId, courseId);
 
         ItemReview review = reviewRepository.findByItemIdAndStudentId(itemId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
@@ -116,8 +118,8 @@ public class ItemReviewService {
                 .totalReviews(total)
                 .ratingDistribution(distribution)
                 .content(content)
-                .page(pageable.getPageNumber())
-                .size(pageable.getPageSize())
+                .page(pageable.isPaged() ? pageable.getPageNumber() : null)
+                .size(pageable.isPaged() ? pageable.getPageSize() : null)
                 .totalElements(page.getTotalElements())
                 .totalPages(page.getTotalPages())
                 .build();
@@ -155,14 +157,14 @@ public class ItemReviewService {
                 .totalReviews(total)
                 .ratingDistribution(distribution)
                 .content(content)
-                .page(pageable.getPageNumber())
-                .size(pageable.getPageSize())
+                .page(pageable.isPaged() ? pageable.getPageNumber() : null)
+                .size(pageable.isPaged() ? pageable.getPageSize() : null)
                 .totalElements(page.getTotalElements())
                 .totalPages(page.getTotalPages())
                 .build();
     }
 
-    private void checkReviewEligibility(Enrollment enrollment, SectionItem item, UUID userId) {
+    private void checkReviewEligibility(Enrollment enrollment, SectionItem item) {
         switch (item.getItemType()) {
             case VIDEO, RESOURCE -> {
                 StudentProgress progress = progressRepository

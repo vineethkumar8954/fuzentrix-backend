@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/instructor/courses/{courseId}/items/{itemId}/questions")
+@RequestMapping("/api/v1/instructor/courses/{courseId}/items/{itemId}/questions")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Quiz Questions", description = "Quiz question and option management")
 public class InstructorQuizController {

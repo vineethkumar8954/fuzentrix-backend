@@ -49,7 +49,7 @@ import java.util.UUID;
 
 @Slf4j
 @RestController("instructorMediaController")
-@RequestMapping("/api/instructor/courses/{courseId}")
+@RequestMapping("/api/v1/instructor/courses/{courseId}")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Media", description = "Media library and quiz image upload")
 public class InstructorMediaController {

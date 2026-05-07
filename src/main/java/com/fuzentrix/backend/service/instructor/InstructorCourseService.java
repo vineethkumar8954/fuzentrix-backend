@@ -7,6 +7,7 @@ import com.fuzentrix.backend.dto.response.CourseDetailResponse;
 import com.fuzentrix.backend.dto.response.CourseResponse;
 import com.fuzentrix.backend.entity.Course;
 import com.fuzentrix.backend.entity.User;
+import com.fuzentrix.backend.enums.CourseUnlockStrategy;
 import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.StatusAction;
@@ -57,6 +58,9 @@ public class InstructorCourseService {
                 .description(req.getDescription())
                 .author(author)
                 .status(PublishStatus.DRAFT)
+                .unlockStrategy(req.getUnlockStrategy() != null
+                        ? req.getUnlockStrategy()
+                        : CourseUnlockStrategy.SEQUENTIAL)
                 .build();
         course.setCreatedBy(userId);
         course.setUpdatedBy(userId);
@@ -65,25 +69,20 @@ public class InstructorCourseService {
     }
 
     @Transactional(readOnly = true)
-    public Page<CourseResponse> listCourses(UUID userId, PublishStatus status, Pageable pageable) {
-        if (pageable.getPageSize() > 100) {
-            throw new BadRequestException("Page size must not exceed 100");
-        }
-
+    public List<CourseResponse> listCourses(UUID userId, PublishStatus status, Pageable pageable) {
         Page<Course> page = (status != null)
                 ? courseRepository.findByAuthorIdAndStatusAndIsDeletedFalse(userId, status, pageable)
                 : courseRepository.findByAuthorIdAndIsDeletedFalse(userId, pageable);
-
-        return page.map(this::toCourseResponse);
+        return page.getContent().stream().map(this::toCourseResponse).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<CourseResponse> searchCourses(UUID userId, String query) {
+    public List<CourseResponse> searchCourses(UUID userId, String query, Pageable pageable) {
         if (query == null || query.length() < 2 || query.length() > 100) {
             throw new BadRequestException("Search query must be between 2 and 100 characters");
         }
-        return courseRepository.searchInstructorCourses(userId, query)
-                .stream().map(this::toCourseResponse).toList();
+        return courseRepository.searchInstructorCourses(userId, query, pageable)
+                .getContent().stream().map(this::toCourseResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -131,6 +130,9 @@ public class InstructorCourseService {
         course.setDescription(req.getDescription());
         if (req.getThumbnailImgKey() != null) {
             course.setThumbnailImgKey(req.getThumbnailImgKey());
+        }
+        if (req.getUnlockStrategy() != null) {
+            course.setUnlockStrategy(req.getUnlockStrategy());
         }
         course.setUpdatedBy(userId);
 

@@ -35,14 +35,22 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
         """)
     List<Object[]> findCourseOutline(@Param("courseId") UUID courseId);
 
-    // Full-text search — capped at 50 results to prevent unbounded expensive queries
-    @Query(nativeQuery = true, value = """
-        SELECT c.* FROM courses c
-        WHERE c.author_id = :authorId
-          AND c.is_deleted = false
-          AND c.search_vector @@ plainto_tsquery('english', :query)
-        ORDER BY ts_rank(c.search_vector, plainto_tsquery('english', :query)) DESC
-        LIMIT 50
-        """)
-    List<Course> searchInstructorCourses(@Param("authorId") UUID authorId, @Param("query") String query);
+    @Query(nativeQuery = true,
+        value = """
+            SELECT c.* FROM courses c
+            WHERE c.author_id = :authorId
+              AND c.is_deleted = false
+              AND c.search_vector @@ plainto_tsquery('english', :query)
+            ORDER BY ts_rank(c.search_vector, plainto_tsquery('english', :query)) DESC
+            """,
+        countQuery = """
+            SELECT COUNT(*) FROM courses c
+            WHERE c.author_id = :authorId
+              AND c.is_deleted = false
+              AND c.search_vector @@ plainto_tsquery('english', :query)
+            """)
+    Page<Course> searchInstructorCourses(
+            @Param("authorId") UUID authorId,
+            @Param("query") String query,
+            Pageable pageable);
 }

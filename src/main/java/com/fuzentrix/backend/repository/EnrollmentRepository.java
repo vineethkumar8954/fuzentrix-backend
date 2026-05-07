@@ -41,7 +41,6 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, UUID> {
           AND c.is_deleted = false
           AND c.title ILIKE '%' || :search || '%'
         ORDER BY e.enrolled_at DESC
-        LIMIT 50
         """)
     List<Enrollment> searchActiveEnrollments(
             @Param("userId") UUID userId, @Param("search") String search);

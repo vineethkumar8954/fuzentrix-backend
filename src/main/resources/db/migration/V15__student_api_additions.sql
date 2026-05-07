@@ -30,12 +30,12 @@ CREATE INDEX idx_sprogress_enrollment_status
     ON student_progress(enrollment_id, status);
 
 -- ============================================================
--- 4. Quiz time limit (NOT NULL — untimed quizzes are not supported)
+-- 4. Quiz time limit (nullable — NULL means unlimited)
 -- ============================================================
 ALTER TABLE quizzes
-    ADD COLUMN time_limit_seconds INT NOT NULL DEFAULT 1800,
+    ADD COLUMN time_limit_seconds INT,
     ADD CONSTRAINT chk_quizzes_time_limit_min
-        CHECK (time_limit_seconds >= 60);
+        CHECK (time_limit_seconds IS NULL OR time_limit_seconds >= 60);
 
 -- ============================================================
 -- 5. student_quiz_attempts timed attempt support

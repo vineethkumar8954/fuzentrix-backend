@@ -4,9 +4,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -51,7 +48,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/student")
+@RequestMapping("/api/v1/student")
 @RequiredArgsConstructor
 @Tag(name = "Student", description = "Student course access and progress endpoints")
 public class StudentController {
@@ -63,18 +60,16 @@ public class StudentController {
     private final QuizAttemptService quizAttemptService;
     private final ItemReviewService reviewService;
 
-    @Operation(summary = "List enrolled courses", description = "Returns paginated list of courses the student is enrolled in. Supports optional search on title.")
+    @Operation(summary = "List enrolled courses", description = "Returns all enrolled courses. Supports optional search on title. Pass page+size to paginate.")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses")
-    public ResponseEntity<ApiResult<Page<EnrolledCourseResponse>>> listEnrolledCourses(
+    public ResponseEntity<ApiResult<List<EnrolledCourseResponse>>> listEnrolledCourses(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
 
-        PageRequest pageable = PageRequest.of(page, size, Sort.by("enrolledAt").descending());
-        Page<EnrolledCourseResponse> data = courseService.listEnrolledCourses(
-                currentUser.getId(), search, pageable);
+        List<EnrolledCourseResponse> data = courseService.listEnrolledCourses(currentUser.getId(), search, page, size);
         return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
                 .message("Enrolled courses fetched").build());
     }

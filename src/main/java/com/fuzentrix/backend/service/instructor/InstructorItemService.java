@@ -184,6 +184,7 @@ public class InstructorItemService {
                     .item(item)
                     .passingScorePercentage(req.getPassingScorePercentage())
                     .maxAttempts(req.getMaxAttempts())
+                    .timeLimitSeconds(req.getTimeLimitSeconds())
                     .build());
             case CODING_TASK -> codingTaskRepository.save(CodingTask.builder()
                     .item(item)
@@ -233,6 +234,11 @@ public class InstructorItemService {
                 }
                 if (req.getMaxAttempts() != null) {
                     quiz.setMaxAttempts(req.getMaxAttempts());
+                }
+                if (req.isClearTimeLimitSeconds()) {
+                    quiz.setTimeLimitSeconds(null);
+                } else if (req.getTimeLimitSeconds() != null) {
+                    quiz.setTimeLimitSeconds(req.getTimeLimitSeconds());
                 }
                 quizRepository.save(quiz);
             }

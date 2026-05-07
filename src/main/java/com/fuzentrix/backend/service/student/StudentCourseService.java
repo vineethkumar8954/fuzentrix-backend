@@ -14,9 +14,9 @@ import com.fuzentrix.backend.repository.VideoContentRepository;
 import com.fuzentrix.backend.service.S3StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.support.PageableExecutionUtils;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,18 +41,23 @@ public class StudentCourseService {
     // GET /api/v1/student/courses
     // ---------------------------------------------------------------
     @Transactional(readOnly = true)
-    public Page<EnrolledCourseResponse> listEnrolledCourses(UUID userId, String search, Pageable pageable) {
+    public List<EnrolledCourseResponse> listEnrolledCourses(UUID userId, String search, Integer page, Integer size) {
         if (search != null && !search.isBlank()) {
-            List<Enrollment> results = enrollmentRepository.searchActiveEnrollments(userId, search.trim());
-            List<EnrolledCourseResponse> mapped = results.stream()
+            return enrollmentRepository.searchActiveEnrollments(userId, search.trim())
+                    .stream()
                     .map(this::toEnrolledCourseResponse)
                     .collect(Collectors.toList());
-            return PageableExecutionUtils.getPage(mapped, pageable, () -> (long) mapped.size());
         }
 
-        Page<Enrollment> page = enrollmentRepository.findActiveEnrollmentsWithCourse(
-                userId, EnrollmentStatus.REVOKED, PublishStatus.PUBLISHED, pageable);
-        return page.map(this::toEnrolledCourseResponse);
+        Pageable pageable = (page != null && size != null)
+                ? PageRequest.of(page, size, Sort.by("enrolledAt").descending())
+                : Pageable.unpaged();
+
+        return enrollmentRepository.findActiveEnrollmentsWithCourse(
+                        userId, EnrollmentStatus.REVOKED, PublishStatus.PUBLISHED, pageable)
+                .getContent().stream()
+                .map(this::toEnrolledCourseResponse)
+                .collect(Collectors.toList());
     }
 
     // ---------------------------------------------------------------

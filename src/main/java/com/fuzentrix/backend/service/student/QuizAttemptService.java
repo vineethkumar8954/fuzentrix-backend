@@ -96,8 +96,8 @@ public class QuizAttemptService {
         }
 
         OffsetDateTime now = OffsetDateTime.now();
-        int snapshot = quiz.getTimeLimitSeconds();
-        OffsetDateTime expiresAt = now.plusSeconds(snapshot);
+        Integer snapshot = quiz.getTimeLimitSeconds();
+        OffsetDateTime expiresAt = (snapshot != null) ? now.plusSeconds(snapshot) : null;
 
         StudentQuizAttempt attempt = StudentQuizAttempt.builder()
                 .progress(progress)
@@ -149,9 +149,11 @@ public class QuizAttemptService {
             throw new ConflictException("Attempt already submitted");
         }
 
-        OffsetDateTime graceDeadline = attempt.getExpiresAt().plusSeconds(30);
-        if (OffsetDateTime.now().isAfter(graceDeadline)) {
-            throw new ConflictException("Attempt has expired");
+        if (attempt.getExpiresAt() != null) {
+            OffsetDateTime graceDeadline = attempt.getExpiresAt().plusSeconds(30);
+            if (OffsetDateTime.now().isAfter(graceDeadline)) {
+                throw new ConflictException("Attempt has expired");
+            }
         }
 
         Quiz quiz = attempt.getQuiz();

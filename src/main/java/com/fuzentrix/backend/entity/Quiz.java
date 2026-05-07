@@ -31,9 +31,8 @@ public class Quiz {
     @Column(name = "max_attempts")
     private Integer maxAttempts;
 
-    @Column(name = "time_limit_seconds", nullable = false)
-    @Builder.Default
-    private Integer timeLimitSeconds = 1800;
+    @Column(name = "time_limit_seconds")
+    private Integer timeLimitSeconds;
 
     @OneToMany(mappedBy = "quiz", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")

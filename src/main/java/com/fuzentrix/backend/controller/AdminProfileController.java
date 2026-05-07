@@ -1,7 +1,9 @@
 package com.fuzentrix.backend.controller;
 
-import com.fuzentrix.backend.dto.ProfileDto;
+import com.fuzentrix.backend.dto.request.UpdateProfileRequest;
+import com.fuzentrix.backend.dto.response.ProfileResponse;
 import com.fuzentrix.backend.service.UserProfileService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,16 +20,15 @@ public class AdminProfileController {
     private final UserProfileService userProfileService;
 
     @GetMapping("/{userId}")
-    public ResponseEntity<ProfileDto.ProfileResponse> getProfile(@PathVariable UUID userId) {
+    public ResponseEntity<ProfileResponse> getProfile(@PathVariable UUID userId) {
         return ResponseEntity.ok(userProfileService.getProfile(userId));
     }
 
     @PutMapping("/{userId}")
-    public ResponseEntity<Void> updateProfile(
+    public ResponseEntity<ProfileResponse> updateProfile(
             @PathVariable UUID userId,
-            @RequestBody ProfileDto.UpdateProfileRequest request
+            @RequestBody @Valid UpdateProfileRequest request
     ) {
-        userProfileService.updateProfile(userId, request);
-        return ResponseEntity.ok().build();
+        return ResponseEntity.ok(userProfileService.updateProfile(userId, request));
     }
 }

@@ -1,0 +1,38 @@
+package com.fuzentrix.backend.dto.response;
+
+import lombok.Builder;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.util.Map;
+import java.util.UUID;
+
+@Getter
+@Setter
+@Builder
+public class ProfileResponse {
+
+    private UUID userId;
+    private String email;
+    private String role;
+    private String fullName;
+    private String avatarUrl;
+    private String headline;
+    private String bio;
+    private String mobileNumber;
+    private String collegeName;
+    private String degree;
+    private String branch;
+    private String semesterOrYear;
+    private String organization;
+    private String designation;
+    private String expertiseArea;
+    private String dateOfBirth;
+    private String gender;
+    private String location;
+    private String linkedinUrl;
+    private String studentId;
+    private String graduationYear;
+    private String experience;
+    private Map<String, Object> extendedData;
+}

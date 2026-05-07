@@ -2,6 +2,11 @@ package com.fuzentrix.backend.controller;
 
 import com.fuzentrix.backend.dto.auth.CompleteSignupRequest;
 import com.fuzentrix.backend.dto.auth.LoginRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetCompleteRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetRequestOtpRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetRequestOtpResponse;
+import com.fuzentrix.backend.dto.auth.PasswordResetVerifyOtpRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetVerifyOtpResponse;
 import com.fuzentrix.backend.dto.auth.RegisterRequest;
 import com.fuzentrix.backend.dto.auth.RequestOtpResponse;
 import com.fuzentrix.backend.dto.auth.SignupOtpRequest;
@@ -10,6 +15,7 @@ import com.fuzentrix.backend.dto.auth.VerifyOtpResponse;
 import com.fuzentrix.backend.dto.common.ApiResult;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.service.AuthService;
+import com.fuzentrix.backend.service.passwordreset.PasswordResetService;
 import com.fuzentrix.backend.service.signup.SignupOtpService;
 import com.fuzentrix.backend.service.signup.SignupRegistrationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +33,7 @@ public class AuthController {
     private final AuthService authService;
     private final SignupOtpService signupOtpService;
     private final SignupRegistrationService signupRegistrationService;
+    private final PasswordResetService passwordResetService;
 
     @PostMapping("/login")
     public ResponseEntity<Void> login(
@@ -68,6 +75,38 @@ public class AuthController {
     ) {
         signupRegistrationService.completeSignup(request);
         return ResponseEntity.status(201).body(ApiResult.created(null));
+    }
+
+    @PostMapping("/password-reset/request-otp")
+    public ResponseEntity<ApiResult<PasswordResetRequestOtpResponse>> requestPasswordResetOtp(
+            @Valid @RequestBody PasswordResetRequestOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        PasswordResetRequestOtpResponse response = passwordResetService.requestOtp(request, resolveClientIp(httpRequest));
+        return ResponseEntity.ok(
+                ApiResult.<PasswordResetRequestOtpResponse>builder()
+                        .success(true)
+                        .statusCode(200)
+                        .message(passwordResetService.getGenericRequestMessage())
+                        .data(response)
+                        .build()
+        );
+    }
+
+    @PostMapping("/password-reset/verify-otp")
+    public ResponseEntity<ApiResult<PasswordResetVerifyOtpResponse>> verifyPasswordResetOtp(
+            @Valid @RequestBody PasswordResetVerifyOtpRequest request
+    ) {
+        PasswordResetVerifyOtpResponse response = passwordResetService.verifyOtp(request);
+        return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/password-reset/complete")
+    public ResponseEntity<ApiResult<Void>> completePasswordReset(
+            @Valid @RequestBody PasswordResetCompleteRequest request
+    ) {
+        passwordResetService.completeReset(request);
+        return ResponseEntity.ok(ApiResult.ok(null));
     }
 
     @PostMapping("/refresh")

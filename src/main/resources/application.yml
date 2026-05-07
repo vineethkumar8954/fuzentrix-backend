@@ -111,8 +111,19 @@ app:
       email-max-per-window: ${APP_OTP_EMAIL_MAX_PER_WINDOW:3}
       mobile-max-per-window: ${APP_OTP_MOBILE_MAX_PER_WINDOW:3}
       contact-window-seconds: ${APP_OTP_CONTACT_WINDOW_SECONDS:900}
+  password-reset:
+    secret: ${APP_PASSWORD_RESET_SECRET:local-dev-password-reset-secret}
+    expiry-seconds: ${APP_PASSWORD_RESET_EXPIRY_SECONDS:600}
+    resend-cooldown-seconds: ${APP_PASSWORD_RESET_RESEND_COOLDOWN_SECONDS:60}
+    reset-token-expiry-seconds: ${APP_PASSWORD_RESET_TOKEN_EXPIRY_SECONDS:900}
+    max-attempts: ${APP_PASSWORD_RESET_MAX_ATTEMPTS:3}
+    rate-limit:
+      ip-max-per-window: ${APP_PASSWORD_RESET_IP_MAX_PER_WINDOW:5}
+      ip-window-seconds: ${APP_PASSWORD_RESET_IP_WINDOW_SECONDS:900}
+      email-max-per-window: ${APP_PASSWORD_RESET_EMAIL_MAX_PER_WINDOW:3}
+      email-window-seconds: ${APP_PASSWORD_RESET_EMAIL_WINDOW_SECONDS:900}
   mail:
-    from: ${APP_MAIL_FROM:noreply@localhost}
+    from: ${APP_MAIL_FROM:no-reply@localhost}
     reply-to: ${APP_MAIL_REPLY_TO:support@localhost}
 
 ffmpeg:

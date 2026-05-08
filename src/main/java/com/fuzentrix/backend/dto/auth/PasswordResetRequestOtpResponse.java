@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PasswordResetRequestOtpResponse {
-    private String email;
     private String maskedEmail;
     private long resendCooldownSeconds;
     private long otpExpiresInSeconds;

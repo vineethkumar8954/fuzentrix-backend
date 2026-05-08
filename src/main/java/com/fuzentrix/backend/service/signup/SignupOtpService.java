@@ -112,7 +112,6 @@ public class SignupOtpService {
             );
 
             return new RequestOtpResponse(
-                    normalizedEmail,
                     LogMaskingUtil.maskEmail(normalizedEmail),
                     resendCooldownSeconds,
                     otpExpirySeconds

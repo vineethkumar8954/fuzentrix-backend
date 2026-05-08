@@ -78,10 +78,9 @@ public class PasswordResetService {
                     : Math.max(1, passwordResetRedisStore.getOtpCooldownSeconds(normalizedEmail));
 
             Optional<User> userOptional = userRepository.findByEmailIgnoreCase(normalizedEmail);
-            if (userOptional.isEmpty()) {
-                log.info("Password reset requested for non-existing email={}", maskedEmail);
+            if (userOptional.isEmpty() || !Boolean.TRUE.equals(userOptional.get().getIsActive())) {
+                log.info("Password reset requested for non-resettable email={}", maskedEmail);
                 return new PasswordResetRequestOtpResponse(
-                        normalizedEmail,
                         maskedEmail,
                         cooldownSeconds,
                         otpExpirySeconds
@@ -91,7 +90,6 @@ public class PasswordResetService {
             if (!cooldownAcquired) {
                 log.info("Password reset request reused cooldown email={} ip={}", maskedEmail, normalizedIpAddress);
                 return new PasswordResetRequestOtpResponse(
-                        normalizedEmail,
                         maskedEmail,
                         cooldownSeconds,
                         otpExpirySeconds
@@ -122,7 +120,6 @@ public class PasswordResetService {
             log.info("Password reset OTP requested email={} ip={}", maskedEmail, normalizedIpAddress);
 
             return new PasswordResetRequestOtpResponse(
-                    normalizedEmail,
                     maskedEmail,
                     resendCooldownSeconds,
                     otpExpirySeconds
@@ -194,6 +191,10 @@ public class PasswordResetService {
 
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new BadRequestException("Reset token is invalid or expired"));
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            deleteVerifiedReset(request.getResetToken());
+            throw new BadRequestException("Password reset is not available for this account");
+        }
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);

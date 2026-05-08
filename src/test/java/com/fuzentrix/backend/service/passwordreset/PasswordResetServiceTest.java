@@ -82,7 +82,7 @@ class PasswordResetServiceTest {
 
         PasswordResetRequestOtpResponse response = passwordResetService.requestOtp(request, "127.0.0.1");
 
-        assertEquals("student@example.com", response.getEmail());
+        assertEquals("st****@example.com", response.getMaskedEmail());
         assertEquals(60L, response.getResendCooldownSeconds());
         assertEquals(600L, response.getOtpExpiresInSeconds());
 
@@ -102,7 +102,7 @@ class PasswordResetServiceTest {
 
         PasswordResetRequestOtpResponse response = passwordResetService.requestOtp(request, "127.0.0.1");
 
-        assertEquals("missing@example.com", response.getEmail());
+        assertEquals("mi****@example.com", response.getMaskedEmail());
         verify(passwordResetMailService, never()).sendPasswordResetOtpEmail(any(), any(), anyLong());
         verify(passwordResetRedisStore, never()).saveOtpChallenge(any(), any(), any());
     }

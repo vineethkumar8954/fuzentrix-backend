@@ -22,13 +22,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
+
+    @Value("${app.security.trusted-proxies:127.0.0.1/32,::1/128}")
+    private String trustedProxies;
 
     private final AuthService authService;
     private final SignupOtpService signupOtpService;
@@ -128,10 +133,35 @@ public class AuthController {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
+        String remoteAddr = request.getRemoteAddr();
+        if (!isTrustedProxy(remoteAddr)) {
+            return remoteAddr;
+        }
+
         String forwardedFor = request.getHeader("X-Forwarded-For");
         if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
+            for (String part : forwardedFor.split(",")) {
+                String candidate = part.trim();
+                if (!candidate.isEmpty()) {
+                    return candidate;
+                }
+            }
         }
-        return request.getRemoteAddr();
+        return remoteAddr;
+    }
+
+    private boolean isTrustedProxy(String remoteAddr) {
+        if (remoteAddr == null || remoteAddr.isBlank()) {
+            return false;
+        }
+
+        for (String proxy : trustedProxies.split(",")) {
+            String trimmedProxy = proxy.trim();
+            if (!trimmedProxy.isEmpty() && new IpAddressMatcher(trimmedProxy).matches(remoteAddr)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

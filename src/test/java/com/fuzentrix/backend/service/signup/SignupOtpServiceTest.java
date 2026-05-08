@@ -75,7 +75,7 @@ class SignupOtpServiceTest {
 
         RequestOtpResponse response = signupOtpService.requestOtp(request, "127.0.0.1");
 
-        assertEquals("student@example.com", response.getEmail());
+        assertEquals("st****@example.com", response.getMaskedEmail());
         assertEquals(60L, response.getResendCooldownSeconds());
         assertEquals(600L, response.getOtpExpiresInSeconds());
 

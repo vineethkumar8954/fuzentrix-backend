@@ -304,6 +304,7 @@ public class InstructorMediaController {
     // -------------------------------------------------------------------------
 
     private MediaAssetResponse mapToResponse(MediaAsset asset) {
+        boolean isVideo = asset.getMimeType() != null && asset.getMimeType().startsWith("video/");
         return MediaAssetResponse.builder()
                 .publicId(asset.getPublicId())
                 .originalFilename(asset.getOriginalFilename())
@@ -314,6 +315,8 @@ public class InstructorMediaController {
                 // Only expose failureReason when FAILED — it may contain internal details otherwise
                 .failureReason(asset.getUploadStatus().name().equals("FAILED") ? asset.getFailureReason() : null)
                 .createdAt(asset.getCreatedAt())
+                // Videos use the /stream-url endpoint (HLS); images and PDFs stream via /api/v1/media/stream-url
+                .s3Key(isVideo ? null : asset.getS3Key())
                 .build();
     }
 }

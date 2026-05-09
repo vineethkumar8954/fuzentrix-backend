@@ -90,6 +90,19 @@ public class S3StorageService implements StorageService {
         }
     }
 
+    @Override
+    public InputStream getObjectStream(String key) {
+        try {
+            return s3Client.getObject(
+                    GetObjectRequest.builder().bucket(bucketName).key(key).build(),
+                    ResponseTransformer.toInputStream()
+            );
+        } catch (Exception e) {
+            log.error("getObjectStream failed for key {}: {}", key, e.getMessage());
+            throw new StorageException("Failed to stream file from storage", e);
+        }
+    }
+
     // ── Multipart upload ──────────────────────────────────────────────────────
 
     @Override

@@ -113,6 +113,7 @@ public class ProgressRecalculationService {
 
         for (int i = 0; i < targetIdx; i++) {
             SectionItem prev = orderedItems.get(i);
+            if (prev.getItemType() == ItemType.CODING_TASK) continue;
             ProgressStatus status = progressMap.getOrDefault(prev.getId(), ProgressStatus.NOT_STARTED);
             if (status != ProgressStatus.COMPLETED) {
                 return false;
@@ -147,9 +148,10 @@ public class ProgressRecalculationService {
                     .orElse(null);
         }
 
-        // SEQUENTIAL: first incomplete item where all predecessors are COMPLETED
+        // SEQUENTIAL: first incomplete non-coding-task item where all non-coding-task predecessors are COMPLETED
         for (int i = 0; i < orderedItems.size(); i++) {
             SectionItem item = orderedItems.get(i);
+            if (item.getItemType() == ItemType.CODING_TASK) continue;
             ProgressStatus status = progressMap.getOrDefault(item.getId(), ProgressStatus.NOT_STARTED);
             if (status != ProgressStatus.COMPLETED) {
                 boolean unlocked = (i == 0) || allPreviousCompleted(orderedItems, progressMap, i);
@@ -178,6 +180,7 @@ public class ProgressRecalculationService {
 
     private boolean allPreviousCompleted(List<SectionItem> items, Map<Long, ProgressStatus> progressMap, int upToIndex) {
         for (int i = 0; i < upToIndex; i++) {
+            if (items.get(i).getItemType() == ItemType.CODING_TASK) continue;
             if (progressMap.getOrDefault(items.get(i).getId(), ProgressStatus.NOT_STARTED) != ProgressStatus.COMPLETED) {
                 return false;
             }

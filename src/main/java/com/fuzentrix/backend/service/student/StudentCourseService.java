@@ -171,10 +171,15 @@ public class StudentCourseService {
             return unlocked;
         }
 
-        // SEQUENTIAL: first item always unlocked; each subsequent requires previous COMPLETED
+        // SEQUENTIAL: first non-coding-task item always unlocked; each subsequent requires previous COMPLETED
+        // CODING_TASK items are transparent — they don't block the next item and don't require completion
         boolean prevCompleted = true;
         for (int i = 0; i < orderedItems.size(); i++) {
             SectionItem item = orderedItems.get(i);
+            if (item.getItemType() == ItemType.CODING_TASK) {
+                unlocked.put(item.getId(), true);
+                continue;
+            }
             boolean isUnlocked = (i == 0) || prevCompleted;
             unlocked.put(item.getId(), isUnlocked);
 

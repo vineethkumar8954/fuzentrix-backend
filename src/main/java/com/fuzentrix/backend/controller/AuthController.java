@@ -1,12 +1,30 @@
 package com.fuzentrix.backend.controller;
 
-import com.fuzentrix.backend.dto.AuthDto;
+import com.fuzentrix.backend.dto.auth.CompleteSignupRequest;
+import com.fuzentrix.backend.dto.auth.LoginRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetCompleteRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetRequestOtpRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetRequestOtpResponse;
+import com.fuzentrix.backend.dto.auth.PasswordResetVerifyOtpRequest;
+import com.fuzentrix.backend.dto.auth.PasswordResetVerifyOtpResponse;
+import com.fuzentrix.backend.dto.auth.RegisterRequest;
+import com.fuzentrix.backend.dto.auth.RequestOtpResponse;
+import com.fuzentrix.backend.dto.auth.SignupOtpRequest;
+import com.fuzentrix.backend.dto.auth.VerifyOtpRequest;
+import com.fuzentrix.backend.dto.auth.VerifyOtpResponse;
+import com.fuzentrix.backend.dto.common.ApiResult;
+import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.service.AuthService;
+import com.fuzentrix.backend.service.passwordreset.PasswordResetService;
+import com.fuzentrix.backend.service.signup.SignupOtpService;
+import com.fuzentrix.backend.service.signup.SignupRegistrationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -14,11 +32,17 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AuthController {
 
+    @Value("${app.security.trusted-proxies:127.0.0.1/32,::1/128}")
+    private String trustedProxies;
+
     private final AuthService authService;
+    private final SignupOtpService signupOtpService;
+    private final SignupRegistrationService signupRegistrationService;
+    private final PasswordResetService passwordResetService;
 
     @PostMapping("/login")
     public ResponseEntity<Void> login(
-            @Valid @RequestBody AuthDto.LoginRequest request,
+            @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
@@ -28,10 +52,66 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<Void> register(
-            @Valid @RequestBody AuthDto.RegisterRequest request
+            @Valid @RequestBody RegisterRequest request
     ) {
-        authService.register(request);
-        return ResponseEntity.status(201).build();
+        throw new BadRequestException("Direct registration is disabled. Use the OTP signup flow.");
+    }
+
+    @PostMapping("/signup/request-otp")
+    public ResponseEntity<ApiResult<RequestOtpResponse>> requestOtp(
+            @Valid @RequestBody SignupOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        RequestOtpResponse response = signupOtpService.requestOtp(request, resolveClientIp(httpRequest));
+        return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/signup/verify-otp")
+    public ResponseEntity<ApiResult<VerifyOtpResponse>> verifyOtp(
+            @Valid @RequestBody VerifyOtpRequest request
+    ) {
+        VerifyOtpResponse response = signupOtpService.verifyOtp(request);
+        return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/signup/complete")
+    public ResponseEntity<ApiResult<Void>> completeSignup(
+            @Valid @RequestBody CompleteSignupRequest request
+    ) {
+        signupRegistrationService.completeSignup(request);
+        return ResponseEntity.status(201).body(ApiResult.created(null));
+    }
+
+    @PostMapping("/password-reset/request-otp")
+    public ResponseEntity<ApiResult<PasswordResetRequestOtpResponse>> requestPasswordResetOtp(
+            @Valid @RequestBody PasswordResetRequestOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        PasswordResetRequestOtpResponse response = passwordResetService.requestOtp(request, resolveClientIp(httpRequest));
+        return ResponseEntity.ok(
+                ApiResult.<PasswordResetRequestOtpResponse>builder()
+                        .success(true)
+                        .statusCode(200)
+                        .message(passwordResetService.getGenericRequestMessage())
+                        .data(response)
+                        .build()
+        );
+    }
+
+    @PostMapping("/password-reset/verify-otp")
+    public ResponseEntity<ApiResult<PasswordResetVerifyOtpResponse>> verifyPasswordResetOtp(
+            @Valid @RequestBody PasswordResetVerifyOtpRequest request
+    ) {
+        PasswordResetVerifyOtpResponse response = passwordResetService.verifyOtp(request);
+        return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/password-reset/complete")
+    public ResponseEntity<ApiResult<Void>> completePasswordReset(
+            @Valid @RequestBody PasswordResetCompleteRequest request
+    ) {
+        passwordResetService.completeReset(request);
+        return ResponseEntity.ok(ApiResult.ok(null));
     }
 
     @PostMapping("/refresh")
@@ -50,5 +130,38 @@ public class AuthController {
     ) {
         authService.logout(request, response);
         return ResponseEntity.ok().build();
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String remoteAddr = request.getRemoteAddr();
+        if (!isTrustedProxy(remoteAddr)) {
+            return remoteAddr;
+        }
+
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor != null && !forwardedFor.isBlank()) {
+            for (String part : forwardedFor.split(",")) {
+                String candidate = part.trim();
+                if (!candidate.isEmpty()) {
+                    return candidate;
+                }
+            }
+        }
+        return remoteAddr;
+    }
+
+    private boolean isTrustedProxy(String remoteAddr) {
+        if (remoteAddr == null || remoteAddr.isBlank()) {
+            return false;
+        }
+
+        for (String proxy : trustedProxies.split(",")) {
+            String trimmedProxy = proxy.trim();
+            if (!trimmedProxy.isEmpty() && new IpAddressMatcher(trimmedProxy).matches(remoteAddr)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

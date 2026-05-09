@@ -38,4 +38,13 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
             WHERE s.expiresAt < :now OR s.isRevoked = true
             """)
     void deleteAllExpiredOrRevokedSessions(@Param("now") OffsetDateTime now);
+
+    @Modifying
+    @Query("""
+            UPDATE UserSession s
+            SET s.isRevoked = true
+            WHERE s.user.id = :userId
+            AND s.isRevoked = false
+            """)
+    void revokeAllSessionsForUser(@Param("userId") UUID userId);
 }

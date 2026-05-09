@@ -1,4 +1,4 @@
-# Development profile — activate with: spring.profiles.active=dev
+# Local profile — activate with: spring.profiles.active=local
 # These settings override the base application.yml for local development only.
 
 spring:

@@ -14,6 +14,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
+
     // Used by PermissionResolver.hasRole() — traverses User.roles collection
     boolean existsByIdAndRolesName(UUID userId, String roleName);
 
@@ -31,7 +35,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             LEFT JOIN FETCH r.permissions
             LEFT JOIN FETCH u.userPermissions up
             LEFT JOIN FETCH up.permission
-            WHERE u.email = :email
+            WHERE LOWER(u.email) = LOWER(:email)
             """)
     Optional<User> findByEmailWithAuthorities(@Param("email") String email);
 }

@@ -1,0 +1,68 @@
+package com.fuzentrix.backend.service.signup;
+
+import com.fuzentrix.backend.dto.auth.CompleteSignupRequest;
+import com.fuzentrix.backend.entity.Role;
+import com.fuzentrix.backend.entity.User;
+import com.fuzentrix.backend.exception.ConflictException;
+import com.fuzentrix.backend.exception.UnauthorizedException;
+import com.fuzentrix.backend.repository.RoleRepository;
+import com.fuzentrix.backend.repository.UserProfileRepository;
+import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.service.UserProfileService;
+import com.fuzentrix.backend.util.LogMaskingUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class SignupRegistrationService {
+
+    private final SignupOtpService signupOtpService;
+    private final UserRepository userRepository;
+    private final UserProfileRepository userProfileRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final UserProfileService userProfileService;
+
+    @Transactional
+    public void completeSignup(CompleteSignupRequest request) {
+        String verificationToken = request.getVerificationToken().trim();
+        VerifiedSignupState verifiedSignupState = signupOtpService.getVerifiedSignup(verificationToken);
+
+        if (userRepository.existsByEmailIgnoreCase(verifiedSignupState.email())) {
+            throw new ConflictException("Email is already registered");
+        }
+        if (userProfileRepository.existsByMobileNumber(verifiedSignupState.mobileNumber())) {
+            throw new ConflictException("Mobile number is already registered");
+        }
+
+        Role studentRole = roleRepository.findByName("STUDENT")
+                .orElseThrow(() -> new UnauthorizedException("Default STUDENT role not found"));
+
+        User user = User.builder()
+                .email(verifiedSignupState.email())
+                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .isActive(true)
+                .build();
+        user.getRoles().add(studentRole);
+
+        try {
+            userRepository.save(user);
+            userProfileService.createProfile(user, request, verifiedSignupState.mobileNumber());
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("Email or mobile number is already registered", ex);
+        }
+
+        signupOtpService.deleteVerifiedSignup(verificationToken);
+        log.info(
+                "Signup completed email={} mobile={}",
+                LogMaskingUtil.maskEmail(verifiedSignupState.email()),
+                LogMaskingUtil.maskMobile(verifiedSignupState.mobileNumber())
+        );
+    }
+}

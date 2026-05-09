@@ -1,20 +1,21 @@
 package com.fuzentrix.backend.exception;
 
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fuzentrix.backend.dto.common.ApiResult;
+import lombok.extern.slf4j.Slf4j;
 import java.util.HashMap;
 import java.util.Map;
-
 import org.springframework.core.task.TaskRejectedException;
-import java.util.concurrent.RejectedExecutionException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import com.fuzentrix.backend.dto.common.ApiResult;
-
-import lombok.extern.slf4j.Slf4j;
+import java.util.concurrent.RejectedExecutionException;
 
 @RestControllerAdvice
 @Slf4j
@@ -74,6 +75,26 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(400, ex.getMessage()));
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResult<Void>> handleMalformedJson(HttpMessageNotReadableException ex) {
+        String message = buildMalformedJsonMessage(ex);
+        log.warn("Malformed JSON request body: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(400)
+                .body(ApiResult.error(400, message));
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ApiResult<Void>> handleTooManyRequests(TooManyRequestsException ex) {
+        return ResponseEntity.status(429)
+                .body(ApiResult.error(429, ex.getMessage()));
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<ApiResult<Void>> handleServiceUnavailable(ServiceUnavailableException ex) {
+        return ResponseEntity.status(503)
+                .body(ApiResult.error(503, ex.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResult<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         log.warn("IllegalArgumentException (not forwarded to client): {}", ex.getMessage());
@@ -107,5 +128,17 @@ public class GlobalExceptionHandler {
         log.error("Unhandled exception", ex);
         return ResponseEntity.status(500)
                 .body(ApiResult.error(500, "Internal server error"));
+    }
+
+    private String buildMalformedJsonMessage(HttpMessageNotReadableException ex) {
+        Throwable cause = ex.getMostSpecificCause();
+        if (cause instanceof JsonProcessingException jsonProcessingException) {
+            JsonLocation location = jsonProcessingException.getLocation();
+            if (location != null) {
+                return "Malformed JSON request body at line %d, column %d"
+                        .formatted(location.getLineNr(), location.getColumnNr());
+            }
+        }
+        return "Malformed JSON request body";
     }
 }

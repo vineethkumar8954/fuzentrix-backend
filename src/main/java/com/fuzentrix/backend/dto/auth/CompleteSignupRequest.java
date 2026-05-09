@@ -1,0 +1,54 @@
+package com.fuzentrix.backend.dto.auth;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Map;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class CompleteSignupRequest {
+
+    @NotBlank(message = "Verification token is required")
+    private String verificationToken;
+
+    @NotBlank(message = "Full Name is required")
+    @Size(max = 255, message = "Full Name cannot exceed 255 characters")
+    private String fullName;
+
+    @NotBlank(message = "Password is required")
+    @Size(min = 8, max = 64, message = "Password must be between 8 and 64 characters long")
+    @Pattern(
+            regexp = "^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_\\-]).*$",
+            message = "Password must contain at least one digit, one lowercase, one uppercase, and one special character (@#$%^&+=!_-)"
+    )
+    private String password;
+
+    @Size(max = 255, message = "College name too long")
+    private String college;
+
+    @Size(max = 100, message = "Degree too long")
+    private String degree;
+
+    @Size(max = 100, message = "Branch too long")
+    private String branch;
+
+    @Size(max = 50, message = "Semester/Year too long")
+    private String semesterOrYear;
+
+    @Size(max = 255, message = "Organization name too long")
+    private String organization;
+
+    @Size(max = 100, message = "Designation too long")
+    private String designation;
+
+    @Size(max = 255, message = "Expertise area too long")
+    private String expertiseArea;
+
+    private Map<String, Object> extendedData;
+}

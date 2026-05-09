@@ -14,4 +14,5 @@ public class VideoItemDetailResponse extends ItemDetailResponse {
     private Integer watchPercentage;
     private String completionSource;
     private String streamUrl;
+    private String refreshUrl;
 }

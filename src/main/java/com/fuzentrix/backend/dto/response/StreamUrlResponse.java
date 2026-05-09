@@ -17,4 +17,7 @@ public class StreamUrlResponse {
 
     @Schema(description = "Unix epoch timestamp when the token expires")
     long expiry;
+
+    @Schema(description = "Call this endpoint before token expiry to get a fresh token")
+    String refreshUrl;
 }

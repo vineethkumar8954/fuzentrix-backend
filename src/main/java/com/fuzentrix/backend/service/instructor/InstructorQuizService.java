@@ -36,6 +36,21 @@ public class InstructorQuizService {
     private final CourseContentGuard contentGuard;
     private final S3KeyGenerator s3KeyGenerator;
 
+    @Transactional(readOnly = true)
+    public List<QuizQuestionResponse> getQuestions(UUID courseId, Long itemId, UUID userId) {
+        authHelper.loadAndAuthorize(courseId, userId);
+        SectionItem item = resourceValidator.validateItem(itemId, courseId);
+        if (item.getItemType() != ItemType.QUIZ) {
+            throw new BadRequestException("Item is not a quiz");
+        }
+        Quiz quiz = quizRepository.findByItemId(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Quiz not found"));
+        return questionRepository.findByQuizIdWithOptions(quiz.getId())
+                .stream()
+                .map(this::toQuizQuestionResponse)
+                .toList();
+    }
+
     @Transactional
     public QuizQuestionResponse addQuestion(UUID courseId, Long itemId, CreateQuestionRequest req, UUID userId) {
         GuardResult guard = applyGuards(courseId, itemId, userId);

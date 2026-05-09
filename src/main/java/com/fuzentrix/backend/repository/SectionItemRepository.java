@@ -35,7 +35,7 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
     long countNonDeletedBySectionIdAndStatus(@Param("sectionId") Long sectionId, @Param("status") PublishStatus status);
 
     @Modifying
-    @Query("UPDATE SectionItem si SET si.isDeleted = true, si.deletedAt = :now, si.deletedBy = :userId " +
+    @Query("UPDATE SectionItem si SET si.isDeleted = true, si.sortOrder = null, si.deletedAt = :now, si.deletedBy = :userId " +
            "WHERE si.section.id = :sectionId AND si.isDeleted = false")
     void softDeleteBySectionId(@Param("sectionId") Long sectionId,
                                 @Param("now") OffsetDateTime now,

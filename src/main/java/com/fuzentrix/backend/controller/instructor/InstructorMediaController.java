@@ -293,6 +293,7 @@ public class InstructorMediaController {
                 .manifestUrl(manifestUrl)
                 .token(streamToken.token())
                 .expiry(streamToken.expiry())
+                .refreshUrl("/api/v1/instructor/courses/" + courseId + "/media/" + publicId + "/stream-url")
                 .build();
 
         return ResponseEntity.ok(ApiResult.ok(data));

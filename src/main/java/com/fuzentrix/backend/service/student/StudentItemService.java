@@ -100,6 +100,7 @@ public class StudentItemService {
                 .manifestUrl(manifestUrl)
                 .token(streamToken.token())
                 .expiry(streamToken.expiry())
+                .refreshUrl("/api/v1/student/courses/" + courseId + "/items/" + itemId + "/stream")
                 .build();
     }
 
@@ -206,6 +207,7 @@ public class StudentItemService {
                 .watchPercentage(watchPercentage)
                 .completionSource(progress != null ? progress.getCompletionSource() : null)
                 .streamUrl("/api/v1/student/courses/" + courseId + "/items/" + item.getId() + "/stream")
+                .refreshUrl("/api/v1/student/courses/" + courseId + "/items/" + item.getId() + "/stream")
                 .build();
     }
 

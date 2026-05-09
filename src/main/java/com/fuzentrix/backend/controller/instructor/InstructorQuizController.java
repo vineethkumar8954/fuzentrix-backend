@@ -30,6 +30,21 @@ public class InstructorQuizController {
 
     private final InstructorQuizService quizService;
 
+    @Operation(summary = "List quiz questions",
+            description = "Returns all questions with options for the quiz. " +
+                          "Use this to load existing questions when resuming quiz creation.")
+    @ApiResponse(responseCode = "200", description = "Questions returned")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @GetMapping
+    public ResponseEntity<ApiResult<List<QuizQuestionResponse>>> getQuestions(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable Long itemId) {
+        List<QuizQuestionResponse> data = quizService.getQuestions(courseId, itemId, currentUser.getId());
+        return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
+                .message("Quiz questions fetched").build());
+    }
+
     @Operation(summary = "Add a question",
             description = "Adds a question to a QUIZ item. Options are required for SINGLE_SELECT, " +
                           "MULTI_SELECT, and TRUE_FALSE. SHORT_ANSWER requires no options.")

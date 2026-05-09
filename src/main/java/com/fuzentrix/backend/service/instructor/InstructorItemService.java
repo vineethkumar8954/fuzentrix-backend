@@ -102,6 +102,7 @@ public class InstructorItemService {
         contentGuard.assertSectionMutable(course, item.getSection());
 
         item.setIsDeleted(true);
+        item.setSortOrder(null);
         item.setUpdatedBy(userId);
         item.setDeletedAt(OffsetDateTime.now());
         item.setDeletedBy(userId);
@@ -271,7 +272,7 @@ public class InstructorItemService {
             });
             case QUIZ -> quizRepository.findByItemId(item.getId()).ifPresent(q -> {
                 content.put("passingScorePercentage", q.getPassingScorePercentage());
-                content.put("maxAttempts", q.getMaxAttempts());
+                content.put("timeLimitSeconds", q.getTimeLimitSeconds());
             });
             case CODING_TASK -> codingTaskRepository.findByItemId(item.getId()).ifPresent(t -> {
                 content.put("problemStatement", t.getProblemStatement());

@@ -139,4 +139,4 @@ video:
 cdn:
   base-url: http://localhost:9000/fuzentrix  # local MinIO default; overridden per profile
   token-secret: ${CDN_TOKEN_SECRET:change-me-in-production}
-  token-ttl-seconds: 14400            # 4 hours — covers longest lectures
+  token-ttl-seconds: 1800             # 30 minutes — client must refresh before expiry

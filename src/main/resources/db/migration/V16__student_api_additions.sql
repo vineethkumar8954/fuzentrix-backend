@@ -88,3 +88,39 @@ CREATE TABLE item_reviews (
 
 CREATE INDEX idx_item_reviews_item_id    ON item_reviews(item_id);
 CREATE INDEX idx_item_reviews_enrollment ON item_reviews(enrollment_id);
+
+-- ============================================================
+-- 8. Nullable sort_order for soft-deleted sections and items
+--    NULL values are excluded from unique constraint checks,
+--    so deleted rows never collide with new inserts or reorders.
+--    The existing DEFERRABLE unique constraints are unchanged.
+-- ============================================================
+ALTER TABLE course_sections ALTER COLUMN sort_order DROP NOT NULL;
+ALTER TABLE section_items   ALTER COLUMN sort_order DROP NOT NULL;
+
+ALTER TABLE course_sections
+    ADD CONSTRAINT chk_csections_active_has_sort_order
+    CHECK (is_deleted = true OR sort_order IS NOT NULL);
+
+ALTER TABLE section_items
+    ADD CONSTRAINT chk_sitems_active_has_sort_order
+    CHECK (is_deleted = true OR sort_order IS NOT NULL);
+
+-- ============================================================
+-- 9. Deferrable sort_order uniqueness
+--    Soft-deleted rows have sort_order = NULL (application sets it
+--    to NULL on delete), which PostgreSQL naturally excludes from
+--    unique constraint checks — so no partial index is needed.
+--    DEFERRABLE INITIALLY DEFERRED allows the reorder API to update
+--    all rows in one transaction without mid-batch constraint violations.
+-- ============================================================
+ALTER TABLE course_sections DROP CONSTRAINT uq_csections_course_sort;
+ALTER TABLE section_items   DROP CONSTRAINT uq_sitems_section_sort;
+
+ALTER TABLE course_sections
+    ADD CONSTRAINT uq_csections_course_sort
+    UNIQUE (course_id, sort_order) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE section_items
+    ADD CONSTRAINT uq_sitems_section_sort
+    UNIQUE (section_id, sort_order) DEFERRABLE INITIALLY DEFERRED;

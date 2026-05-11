@@ -71,6 +71,7 @@ Local defaults:
 Important:
 - OTPs are not logged by the backend
 - use Mailpit as the local OTP inbox for verification
+- production uses the ZeptoMail API; SMTP is kept only for local Mailpit-based development
 
 ---
 

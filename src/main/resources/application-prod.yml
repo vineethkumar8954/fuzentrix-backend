@@ -10,6 +10,14 @@ app:
   jwt:
     # Fail fast if JWT_SECRET is not set. No hardcoded fallback!
     secret: ${JWT_SECRET}
+  mail:
+    provider: ${APP_MAIL_PROVIDER:zeptomail}
+    from: no-reply@fuzentrixeducation.com
+    reply-to: support@fuzentrixeducation.com
+    zepto:
+      url: https://api.zeptomail.in/v1.1/email
+      token: Zoho-enczapikey PHtE6r0KEbu43zUr9hNW5P+5EcasZNgvqOs1LVIU4owRC6UKG01Trtgumme+rUh8BvZFR6OcyIw9suvIu7rXdz3oN2kfWmqyqK3sx/VYSPOZsbq6x00btlkcc0PcV4bvd9Np1yDRvNiX
+      agent-alias: 4dbc47bf4c599b9b
   security:
     cookie:
       # Enforce HTTPS for cookies in production

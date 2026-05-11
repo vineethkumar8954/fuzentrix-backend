@@ -44,7 +44,6 @@ spring:
       password: ${SPRING_DATA_REDIS_PASSWORD:}
       ssl:
         enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
-
   mail:
     host: ${SPRING_MAIL_HOST:localhost}
     port: ${SPRING_MAIL_PORT:1025}
@@ -124,8 +123,13 @@ app:
       email-max-per-window: ${APP_PASSWORD_RESET_EMAIL_MAX_PER_WINDOW:3}
       email-window-seconds: ${APP_PASSWORD_RESET_EMAIL_WINDOW_SECONDS:900}
   mail:
+    provider: ${APP_MAIL_PROVIDER:smtp}
     from: ${APP_MAIL_FROM:no-reply@localhost}
     reply-to: ${APP_MAIL_REPLY_TO:support@localhost}
+    zepto:
+      url: ${APP_MAIL_ZEPTO_URL:https://api.zeptomail.in/v1.1/email}
+      token: ${APP_MAIL_ZEPTO_TOKEN:}
+      agent-alias: ${APP_MAIL_ZEPTO_AGENT_ALIAS:}
 
 ffmpeg:
   binary-path: ${FFMPEG_PATH:/usr/bin/ffmpeg}

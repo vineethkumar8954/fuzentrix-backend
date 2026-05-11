@@ -10,13 +10,14 @@ import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ServiceUnavailableException;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.repository.UserSessionRepository;
+import com.fuzentrix.backend.service.mail.MailDeliveryException;
+import com.fuzentrix.backend.service.mail.OtpMailService;
 import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import com.fuzentrix.backend.util.LogMaskingUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
-import org.springframework.mail.MailException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,7 +42,7 @@ public class PasswordResetService {
 
     private final PasswordResetRedisStore passwordResetRedisStore;
     private final PasswordResetRateLimitService passwordResetRateLimitService;
-    private final PasswordResetMailService passwordResetMailService;
+    private final OtpMailService otpMailService;
     private final UserRepository userRepository;
     private final UserSessionRepository userSessionRepository;
     private final PasswordEncoder passwordEncoder;
@@ -110,8 +111,8 @@ public class PasswordResetService {
             passwordResetRedisStore.saveOtpChallenge(normalizedEmail, challengeState, Duration.ofSeconds(otpExpirySeconds));
 
             try {
-                passwordResetMailService.sendPasswordResetOtpEmail(normalizedEmail, otp, otpExpirySeconds);
-            } catch (MailException ex) {
+                otpMailService.sendPasswordResetOtpEmail(normalizedEmail, otp, otpExpirySeconds);
+            } catch (MailDeliveryException ex) {
                 passwordResetRedisStore.clearOtpState(normalizedEmail);
                 log.error("Password reset email delivery failed for email={}", maskedEmail, ex);
                 throw new ServiceUnavailableException("Unable to send password reset code right now. Please try again later.", ex);

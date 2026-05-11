@@ -9,6 +9,7 @@ import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.repository.UserSessionRepository;
+import com.fuzentrix.backend.service.mail.OtpMailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,7 +49,7 @@ class PasswordResetServiceTest {
     private PasswordResetRateLimitService passwordResetRateLimitService;
 
     @Mock
-    private PasswordResetMailService passwordResetMailService;
+    private OtpMailService otpMailService;
 
     @Mock
     private UserRepository userRepository;
@@ -89,7 +90,7 @@ class PasswordResetServiceTest {
         ArgumentCaptor<PasswordResetChallengeState> challengeCaptor = ArgumentCaptor.forClass(PasswordResetChallengeState.class);
         verify(passwordResetRedisStore).saveOtpChallenge(eq("student@example.com"), challengeCaptor.capture(), eq(Duration.ofSeconds(600)));
         assertEquals("student@example.com", challengeCaptor.getValue().email());
-        verify(passwordResetMailService).sendPasswordResetOtpEmail(eq("student@example.com"), any(), eq(600L));
+        verify(otpMailService).sendPasswordResetOtpEmail(eq("student@example.com"), any(), eq(600L));
     }
 
     @Test
@@ -103,7 +104,7 @@ class PasswordResetServiceTest {
         PasswordResetRequestOtpResponse response = passwordResetService.requestOtp(request, "127.0.0.1");
 
         assertEquals("mi****@example.com", response.getMaskedEmail());
-        verify(passwordResetMailService, never()).sendPasswordResetOtpEmail(any(), any(), anyLong());
+        verify(otpMailService, never()).sendPasswordResetOtpEmail(any(), any(), anyLong());
         verify(passwordResetRedisStore, never()).saveOtpChallenge(any(), any(), any());
     }
 

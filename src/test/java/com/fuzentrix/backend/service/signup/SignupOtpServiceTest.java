@@ -8,6 +8,7 @@ import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ConflictException;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.service.mail.OtpMailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,7 +45,7 @@ class SignupOtpServiceTest {
     private SignupRateLimitService signupRateLimitService;
 
     @Mock
-    private SignupMailService signupMailService;
+    private OtpMailService otpMailService;
 
     @Mock
     private UserRepository userRepository;
@@ -83,7 +84,7 @@ class SignupOtpServiceTest {
         verify(signupRedisStore).saveOtpChallenge(eq("student@example.com"), challengeCaptor.capture(), eq(Duration.ofSeconds(600)));
         assertEquals("student@example.com", challengeCaptor.getValue().email());
         assertEquals("+919876543210", challengeCaptor.getValue().mobileNumber());
-        verify(signupMailService).sendOtpEmail(eq("student@example.com"), any(), eq(600L));
+        verify(otpMailService).sendSignupOtpEmail(eq("student@example.com"), any(), eq(600L));
     }
 
     @Test

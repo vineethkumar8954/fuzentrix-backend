@@ -10,13 +10,14 @@ import com.fuzentrix.backend.exception.ServiceUnavailableException;
 import com.fuzentrix.backend.exception.TooManyRequestsException;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.service.mail.MailDeliveryException;
+import com.fuzentrix.backend.service.mail.OtpMailService;
 import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import com.fuzentrix.backend.util.LogMaskingUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
-import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -37,7 +38,7 @@ public class SignupOtpService {
 
     private final SignupRedisStore signupRedisStore;
     private final SignupRateLimitService signupRateLimitService;
-    private final SignupMailService signupMailService;
+    private final OtpMailService otpMailService;
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
 
@@ -97,8 +98,8 @@ public class SignupOtpService {
             signupRedisStore.saveOtpChallenge(normalizedEmail, challengeState, Duration.ofSeconds(otpExpirySeconds));
 
             try {
-                signupMailService.sendOtpEmail(normalizedEmail, otp, otpExpirySeconds);
-            } catch (MailException ex) {
+                otpMailService.sendSignupOtpEmail(normalizedEmail, otp, otpExpirySeconds);
+            } catch (MailDeliveryException ex) {
                 signupRedisStore.clearOtpState(normalizedEmail);
                 log.error("OTP email delivery failed for email={}", LogMaskingUtil.maskEmail(normalizedEmail), ex);
                 throw new ServiceUnavailableException("Unable to send OTP right now. Please try again later.", ex);

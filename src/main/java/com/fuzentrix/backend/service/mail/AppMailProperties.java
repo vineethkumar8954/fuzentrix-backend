@@ -21,6 +21,5 @@ public class AppMailProperties {
     public static class Zepto {
         private String url = "https://api.zeptomail.in/v1.1/email";
         private String token = "";
-        private String agentAlias = "";
     }
 }

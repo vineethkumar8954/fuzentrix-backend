@@ -3,12 +3,14 @@ package com.fuzentrix.backend.service.mail;
 import com.fuzentrix.backend.util.LogMaskingUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -25,10 +27,19 @@ public class ZeptoMailOtpMailService implements OtpMailService {
 
     private final RestClient.Builder restClientBuilder;
     private final AppMailProperties mailProperties;
+    private RestClient restClient;
+
+    @PostConstruct
+    void init() {
+        this.restClient = restClientBuilder
+                .baseUrl(mailProperties.getZepto().getUrl())
+                .build();
+    }
 
     @Override
     @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
     public void sendSignupOtpEmail(String email, String otp, long expirySeconds) {
+        String escapedOtp = escapeHtml(otp);
         sendOtpEmail(
                 email,
                 "Verify your Fuzentrix account",
@@ -40,13 +51,14 @@ public class ZeptoMailOtpMailService implements OtpMailService {
                           <p>This code expires in %d minutes.</p>
                           <p>If you did not request this code, you can ignore this email.</p>
                         </div>
-                        """.formatted(otp, Math.max(1, expirySeconds / 60))
+                        """.formatted(escapedOtp, Math.max(1, expirySeconds / 60))
         );
     }
 
     @Override
     @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
     public void sendPasswordResetOtpEmail(String email, String otp, long expirySeconds) {
+        String escapedOtp = escapeHtml(otp);
         sendOtpEmail(
                 email,
                 "Reset your Fuzentrix password",
@@ -58,15 +70,12 @@ public class ZeptoMailOtpMailService implements OtpMailService {
                           <p>This code expires in %d minutes.</p>
                           <p>If you did not request a password reset, you can ignore this email.</p>
                         </div>
-                        """.formatted(otp, Math.max(1, expirySeconds / 60))
+                        """.formatted(escapedOtp, Math.max(1, expirySeconds / 60))
         );
     }
 
     private void sendOtpEmail(String email, String subject, String textBody, String htmlBody) {
         AppMailProperties.Zepto zepto = mailProperties.getZepto();
-        RestClient restClient = restClientBuilder
-                .baseUrl(zepto.getUrl())
-                .build();
 
         Map<String, Object> payload = Map.of(
                 "from", Map.of("address", mailProperties.getFrom()),
@@ -110,5 +119,9 @@ public class ZeptoMailOtpMailService implements OtpMailService {
         } catch (IOException ex) {
             return "";
         }
+    }
+
+    private String escapeHtml(String value) {
+        return HtmlUtils.htmlEscape(value == null ? "" : value, StandardCharsets.UTF_8.name());
     }
 }

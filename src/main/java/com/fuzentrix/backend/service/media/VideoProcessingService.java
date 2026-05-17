@@ -18,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -87,13 +89,22 @@ public class VideoProcessingService {
             // workDir is effectively final — tmpDir cannot be captured directly because it is
             // assigned twice (null then the actual path), which violates lambda capture rules.
             final Path workDir = tmpDir;
+            CountDownLatch watcherReady = new CountDownLatch(1);
             log.info("[VideoProcessing] Starting HLS uploader (pipeline mode) — prefix={}", hlsPrefix);
             // Use the named executor — NOT ForkJoinPool.commonPool() — so disk-heavy segment
             // uploads don't contend with unrelated JVM async work under load.
             CompletableFuture<Void> uploadFuture = CompletableFuture.runAsync(
-                () -> hlsUploader.streamingUpload(workDir, hlsPrefix, ffmpegDone),
+                () -> hlsUploader.streamingUpload(workDir, hlsPrefix, ffmpegDone, watcherReady),
                 videoProcessingExecutor
             );
+
+            // Wait until WatchService is registered before starting FFmpeg.
+            // Guarantees ENTRY_CREATE events fire for every segment — critical for re-encoding
+            // workflows where FFmpeg is slow. Times out safely: fallback scan handles any misses.
+            boolean watcherRegistered = watcherReady.await(10, TimeUnit.SECONDS);
+            if (!watcherRegistered) {
+                log.warn("[VideoProcessing] WatchService did not register within 10s — fallback scan will handle uploads");
+            }
 
             // Run FFmpeg — blocks until transcode completes
             Path manifest = tmpDir.resolve("master.m3u8");

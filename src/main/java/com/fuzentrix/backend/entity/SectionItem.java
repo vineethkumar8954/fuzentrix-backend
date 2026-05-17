@@ -36,7 +36,7 @@ public class SectionItem extends BaseAuditEntity {
     @NotNull
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "item_type", nullable = false)
+    @Column(name = "item_type", nullable = false, columnDefinition = "item_type")
     private ItemType itemType;
 
     @Column(name = "sort_order")
@@ -44,6 +44,7 @@ public class SectionItem extends BaseAuditEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "publish_status")
     @Builder.Default
     private PublishStatus status = PublishStatus.DRAFT;
 

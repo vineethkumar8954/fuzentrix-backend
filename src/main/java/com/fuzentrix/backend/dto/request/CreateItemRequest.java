@@ -2,6 +2,7 @@ package com.fuzentrix.backend.dto.request;
 
 import com.fuzentrix.backend.enums.ItemType;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -38,6 +39,10 @@ public class CreateItemRequest {
 
     @Schema(description = "Maximum number of attempts allowed — for QUIZ items")
     private Integer maxAttempts;
+
+    @Min(value = 60, message = "Time limit must be at least 60 seconds")
+    @Schema(description = "Time limit in seconds — for QUIZ items. Omit or set null for unlimited.")
+    private Integer timeLimitSeconds;
 
     @Schema(description = "Problem statement — for CODING_TASK items")
     private String problemStatement;

@@ -15,6 +15,7 @@ public interface StorageService {
     // ── Existing ──────────────────────────────────────────────────────────────
 
     void uploadBytes(String key, byte[] bytes, String contentType);
+    InputStream getObjectStream(String key);
     void uploadStream(String key, InputStream stream, long size, String contentType);
     String getPresignedUrl(String key);
 

@@ -18,8 +18,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/instructor")
+@RequestMapping("/api/v1/instructor")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Courses", description = "Course lifecycle management for instructors")
 public class InstructorCourseController {
@@ -60,26 +60,27 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "200", description = "Course list returned"),
         @ApiResponse(responseCode = "400", description = "Invalid parameters")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/courses")
-    public ResponseEntity<ApiResult<?>> listCourses(
+    public ResponseEntity<ApiResult<List<CourseResponse>>> listCourses(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             @Parameter(description = "Filter by publish status") @RequestParam(required = false) PublishStatus status,
             @Parameter(description = "Full-text search query (2–100 chars)") @RequestParam(required = false) String search,
-            @Parameter(description = "Page number (0-based)") @RequestParam(defaultValue = "0") int page,
-            @Parameter(description = "Page size (max 100)") @RequestParam(defaultValue = "20") int size) {
+            @Parameter(description = "Page number (0-based), optional") @RequestParam(required = false) Integer page,
+            @Parameter(description = "Page size, optional") @RequestParam(required = false) Integer size) {
 
         if (search != null && status != null) {
             throw new BadRequestException("Cannot combine search and status filter");
         }
 
-        if (search != null) {
-            List<CourseResponse> results = courseService.searchCourses(currentUser.getId(), search);
-            return ResponseEntity.ok(ApiResult.ok(results));
-        }
+        Pageable pageable = (page != null && size != null)
+                ? PageRequest.of(page, size, Sort.by("createdAt").descending())
+                : Pageable.unpaged();
 
-        PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        Page<CourseResponse> results = courseService.listCourses(currentUser.getId(), status, pageable);
+        List<CourseResponse> results = (search != null && !search.isBlank())
+                ? courseService.searchCourses(currentUser.getId(), search, pageable)
+                : courseService.listCourses(currentUser.getId(), status, pageable);
+
         return ResponseEntity.ok(ApiResult.ok(results));
     }
 
@@ -89,7 +90,7 @@ public class InstructorCourseController {
         @ApiResponse(responseCode = "403", description = "Not authorized for this course"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseDetailResponse>> getCourse(
             @AuthenticationPrincipal CustomUserDetails currentUser,

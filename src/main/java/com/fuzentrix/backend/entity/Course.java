@@ -1,5 +1,6 @@
 package com.fuzentrix.backend.entity;
 
+import com.fuzentrix.backend.enums.CourseUnlockStrategy;
 import com.fuzentrix.backend.enums.PublishStatus;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
@@ -41,6 +42,7 @@ public class Course extends BaseAuditEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "publish_status")
     @Builder.Default
     private PublishStatus status = PublishStatus.DRAFT;
 
@@ -50,6 +52,12 @@ public class Course extends BaseAuditEntity {
 
     @Column(name = "thumbnail_img_key")
     private String thumbnailImgKey;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "unlock_strategy", nullable = false, columnDefinition = "course_unlock_strategy")
+    @Builder.Default
+    private CourseUnlockStrategy unlockStrategy = CourseUnlockStrategy.SEQUENTIAL;
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")

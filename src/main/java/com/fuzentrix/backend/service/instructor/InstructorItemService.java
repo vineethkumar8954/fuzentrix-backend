@@ -102,6 +102,7 @@ public class InstructorItemService {
         contentGuard.assertSectionMutable(course, item.getSection());
 
         item.setIsDeleted(true);
+        item.setSortOrder(null);
         item.setUpdatedBy(userId);
         item.setDeletedAt(OffsetDateTime.now());
         item.setDeletedBy(userId);
@@ -184,6 +185,7 @@ public class InstructorItemService {
                     .item(item)
                     .passingScorePercentage(req.getPassingScorePercentage())
                     .maxAttempts(req.getMaxAttempts())
+                    .timeLimitSeconds(req.getTimeLimitSeconds())
                     .build());
             case CODING_TASK -> codingTaskRepository.save(CodingTask.builder()
                     .item(item)
@@ -234,6 +236,11 @@ public class InstructorItemService {
                 if (req.getMaxAttempts() != null) {
                     quiz.setMaxAttempts(req.getMaxAttempts());
                 }
+                if (req.isClearTimeLimitSeconds()) {
+                    quiz.setTimeLimitSeconds(null);
+                } else if (req.getTimeLimitSeconds() != null) {
+                    quiz.setTimeLimitSeconds(req.getTimeLimitSeconds());
+                }
                 quizRepository.save(quiz);
             }
             case CODING_TASK -> {
@@ -265,7 +272,7 @@ public class InstructorItemService {
             });
             case QUIZ -> quizRepository.findByItemId(item.getId()).ifPresent(q -> {
                 content.put("passingScorePercentage", q.getPassingScorePercentage());
-                content.put("maxAttempts", q.getMaxAttempts());
+                content.put("timeLimitSeconds", q.getTimeLimitSeconds());
             });
             case CODING_TASK -> codingTaskRepository.findByItemId(item.getId()).ifPresent(t -> {
                 content.put("problemStatement", t.getProblemStatement());

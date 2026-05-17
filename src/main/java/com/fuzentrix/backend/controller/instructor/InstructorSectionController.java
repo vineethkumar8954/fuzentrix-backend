@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/instructor/courses/{courseId}/sections")
+@RequestMapping("/api/v1/instructor/courses/{courseId}/sections")
 @RequiredArgsConstructor
 @Tag(name = "Instructor - Sections", description = "Section management within a course")
 public class InstructorSectionController {
@@ -56,7 +56,7 @@ public class InstructorSectionController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Course not found")
     })
-    @PreAuthorize("hasAnyAuthority('COURSE_ACCESS','COURSE_MANAGE')")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping
     public ResponseEntity<ApiResult<List<SectionResponse>>> listSections(
             @AuthenticationPrincipal CustomUserDetails currentUser,

@@ -88,6 +88,7 @@ public class InstructorSectionService {
         itemRepository.softDeleteBySectionId(sectionId, now, userId);
 
         section.setIsDeleted(true);
+        section.setSortOrder(null);
         section.setUpdatedBy(userId);
         section.setDeletedAt(now);
         section.setDeletedBy(userId);

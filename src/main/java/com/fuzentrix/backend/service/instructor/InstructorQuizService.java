@@ -36,6 +36,21 @@ public class InstructorQuizService {
     private final CourseContentGuard contentGuard;
     private final S3KeyGenerator s3KeyGenerator;
 
+    @Transactional(readOnly = true)
+    public List<QuizQuestionResponse> getQuestions(UUID courseId, Long itemId, UUID userId) {
+        authHelper.loadAndAuthorize(courseId, userId);
+        SectionItem item = resourceValidator.validateItem(itemId, courseId);
+        if (item.getItemType() != ItemType.QUIZ) {
+            throw new BadRequestException("Item is not a quiz");
+        }
+        Quiz quiz = quizRepository.findByItemId(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Quiz not found"));
+        return questionRepository.findByQuizIdWithOptions(quiz.getId())
+                .stream()
+                .map(this::toQuizQuestionResponse)
+                .toList();
+    }
+
     @Transactional
     public QuizQuestionResponse addQuestion(UUID courseId, Long itemId, CreateQuestionRequest req, UUID userId) {
         GuardResult guard = applyGuards(courseId, itemId, userId);
@@ -169,7 +184,7 @@ public class InstructorQuizService {
 
     private void validateOptions(QuestionType type, List<QuestionOptionRequest> options) {
         if (type == QuestionType.SHORT_ANSWER) {
-            return;
+            throw new BadRequestException("SHORT_ANSWER questions are not supported");
         }
         if (options == null || options.size() < 2) {
             throw new BadRequestException("At least 2 options are required for " + type);

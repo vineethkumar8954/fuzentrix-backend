@@ -39,7 +39,7 @@ public class QuizQuestion {
     @NotNull
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "question_type", nullable = false)
+    @Column(name = "question_type", nullable = false, columnDefinition = "question_type")
     private QuestionType questionType;
 
     @Builder.Default

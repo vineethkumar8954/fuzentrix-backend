@@ -1,8 +1,11 @@
 package com.fuzentrix.backend.entity;
 
+import com.fuzentrix.backend.enums.QuizSubmissionMode;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -44,4 +47,15 @@ public class StudentQuizAttempt {
     @Column(name = "is_final", nullable = false)
     @Builder.Default
     private Boolean isFinal = false;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "submission_mode", columnDefinition = "quiz_submission_mode")
+    private QuizSubmissionMode submissionMode;
+
+    @Column(name = "time_limit_seconds_snapshot")
+    private Integer timeLimitSecondsSnapshot;
+
+    @Column(name = "expires_at")
+    private OffsetDateTime expiresAt;
 }

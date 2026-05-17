@@ -38,6 +38,7 @@ public class ItemRevision extends BaseAuditEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(columnDefinition = "publish_status")
     private PublishStatus status;
 
     @Column(name = "reviewer_id")

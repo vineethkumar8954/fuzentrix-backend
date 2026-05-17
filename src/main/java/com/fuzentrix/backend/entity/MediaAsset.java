@@ -52,7 +52,7 @@ public class MediaAsset {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "upload_status", nullable = false)
+    @Column(name = "upload_status", nullable = false, columnDefinition = "upload_status")
     @Builder.Default
     private UploadStatus uploadStatus = UploadStatus.UPLOADING;
 

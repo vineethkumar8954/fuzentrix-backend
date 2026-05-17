@@ -8,8 +8,10 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.*;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.nio.file.StandardWatchEventKinds.ENTRY_CREATE;
 
@@ -32,11 +34,14 @@ public class HlsUploader {
      *
      * Peak disk usage: input file + ~1-2 segments at a time (~1× raw file size).
      */
-    public void streamingUpload(Path tmpDir, String hlsPrefix, AtomicBoolean ffmpegDone) {
+    public void streamingUpload(Path tmpDir, String hlsPrefix,
+                                AtomicBoolean ffmpegDone, CountDownLatch watcherReady) {
         try (WatchService watcher = tmpDir.getFileSystem().newWatchService()) {
             tmpDir.register(watcher, ENTRY_CREATE);
+            watcherReady.countDown(); // WatchService is registered — FFmpeg may now start
+
             Path lastSeen = null;
-            int segmentsUploaded = 0;
+            AtomicInteger segmentsUploaded = new AtomicInteger(0);
 
             log.info("[HlsUploader] Watching for segments — prefix={}", hlsPrefix);
 
@@ -45,6 +50,7 @@ public class HlsUploader {
 
                 if (key != null) {
                     for (WatchEvent<?> event : key.pollEvents()) {
+                        if (event.context() == null) continue; // OVERFLOW events have null context
                         Path filename = (Path) event.context();
                         Path fullPath = tmpDir.resolve(filename);
 
@@ -52,7 +58,7 @@ public class HlsUploader {
                             if (lastSeen != null) {
                                 log.info("[HlsUploader] Uploading segment (pipeline): {}", lastSeen.getFileName());
                                 uploadAndDelete(lastSeen, hlsPrefix + lastSeen.getFileName());
-                                segmentsUploaded++;
+                                segmentsUploaded.incrementAndGet();
                             }
                             lastSeen = fullPath;
                         }
@@ -68,13 +74,14 @@ public class HlsUploader {
                     WatchKey drainKey;
                     while ((drainKey = watcher.poll()) != null) {
                         for (WatchEvent<?> event : drainKey.pollEvents()) {
+                            if (event.context() == null) continue; // OVERFLOW events have null context
                             Path filename = (Path) event.context();
                             Path fullPath = tmpDir.resolve(filename);
                             if (filename.toString().endsWith(".ts")) {
                                 if (lastSeen != null) {
                                     log.info("[HlsUploader] Uploading segment (drain): {}", lastSeen.getFileName());
                                     uploadAndDelete(lastSeen, hlsPrefix + lastSeen.getFileName());
-                                    segmentsUploaded++;
+                                    segmentsUploaded.incrementAndGet();
                                 }
                                 lastSeen = fullPath;
                             }
@@ -86,7 +93,7 @@ public class HlsUploader {
                     if (lastSeen != null && Files.exists(lastSeen)) {
                         log.info("[HlsUploader] Uploading last segment: {}", lastSeen.getFileName());
                         uploadAndDelete(lastSeen, hlsPrefix + lastSeen.getFileName());
-                        segmentsUploaded++;
+                        segmentsUploaded.incrementAndGet();
                     }
 
                     // Upload any .ts files WatchService missed (fast-transcode race: all segments
@@ -97,6 +104,7 @@ public class HlsUploader {
                               .forEach(p -> {
                                   log.info("[HlsUploader] Uploading missed segment (scan): {}", p.getFileName());
                                   uploadAndDelete(p, hlsPrefix + p.getFileName());
+                                  segmentsUploaded.incrementAndGet();
                               });
                     } catch (IOException e) {
                         log.warn("[HlsUploader] Failed to scan tmpDir for missed segments: {}", e.getMessage());
@@ -111,7 +119,7 @@ public class HlsUploader {
                 }
             }
 
-            log.info("[HlsUploader] Upload complete — {} segments + manifest uploaded to prefix={}", segmentsUploaded, hlsPrefix);
+            log.info("[HlsUploader] Upload complete — {} segments + manifest uploaded to prefix={}", segmentsUploaded.get(), hlsPrefix);
 
         } catch (IOException | InterruptedException e) {
             Thread.currentThread().interrupt();

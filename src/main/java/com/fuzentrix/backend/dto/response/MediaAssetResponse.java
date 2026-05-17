@@ -38,4 +38,7 @@ public class MediaAssetResponse {
 
     @Schema(description = "Timestamp when the asset record was created")
     private OffsetDateTime createdAt;
+
+    @Schema(description = "S3 key for streaming — pass as fileKey to GET /api/v1/media/stream-url. Null for video assets (use stream-url endpoint instead)")
+    private String s3Key;
 }

@@ -35,8 +35,11 @@ public class AsyncConfig {
     @Bean("videoProcessingExecutor")
     public Executor videoProcessingExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(Runtime.getRuntime().availableProcessors() / 2);
-        executor.setMaxPoolSize(Runtime.getRuntime().availableProcessors());
+        // Minimum 2 core / 4 max: process() holds one thread while streamingUpload needs another.
+        // On 1-2 CPU VMs the division alone would give 0-1, causing a deadlock.
+        int cpus = Runtime.getRuntime().availableProcessors();
+        executor.setCorePoolSize(Math.max(2, cpus / 2));
+        executor.setMaxPoolSize(Math.max(4, cpus));
         executor.setQueueCapacity(50);
         executor.setThreadNamePrefix("video-transcode-");
         // AbortPolicy throws RejectedExecutionException → mapped to HTTP 429 in GlobalExceptionHandler

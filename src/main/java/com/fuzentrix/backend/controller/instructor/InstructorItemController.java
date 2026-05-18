@@ -88,7 +88,7 @@ public class InstructorItemController {
 
     @Operation(summary = "Update an item",
             description = "Updates item title and content fields. itemType cannot be changed. " +
-                          "Blocked if course is IN_REVIEW or the item's section is PUBLISHED on a PUBLISHED course.")
+                          "Blocked if the item is IN_REVIEW.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Item updated"),
         @ApiResponse(responseCode = "400", description = "Validation error or media asset not ready"),
@@ -108,7 +108,7 @@ public class InstructorItemController {
                 .requestToken(request.getRequestToken()).build());
     }
 
-    @Operation(summary = "Delete an item", description = "Soft-deletes an item. Blocked if course is IN_REVIEW or section is PUBLISHED.")
+    @Operation(summary = "Delete an item", description = "Soft-deletes an item. Blocked if item is IN_REVIEW or PUBLISHED, or if students have completed it.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Item deleted"),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
@@ -126,9 +126,22 @@ public class InstructorItemController {
                 .success(true).statusCode(200).message("Item deleted").data(null).build());
     }
 
+    @Operation(summary = "Submit item for review or withdraw",
+            description = "SUBMIT_FOR_REVIEW: DRAFT/NEEDS_REVISION → IN_REVIEW. WITHDRAW: IN_REVIEW → DRAFT.")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @PatchMapping("/items/{itemId}/status")
+    public ResponseEntity<ApiResult<SectionItemResponse>> updateItemStatus(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable UUID courseId,
+            @PathVariable Long itemId,
+            @RequestParam String action) {
+        SectionItemResponse data = itemService.updateItemStatus(courseId, itemId, action, currentUser.getId());
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
     @Operation(summary = "Reorder items in a section",
             description = "Reassigns sort order based on the provided ordered list of item IDs. " +
-                          "Must include ALL and ONLY non-deleted item IDs. Blocked on PUBLISHED or IN_REVIEW courses.")
+                          "Must include ALL and ONLY non-deleted item IDs. Blocked on PUBLISHED courses.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Items reordered"),
         @ApiResponse(responseCode = "400", description = "Duplicate IDs or missing/extra items"),

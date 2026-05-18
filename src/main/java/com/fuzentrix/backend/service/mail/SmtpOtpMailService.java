@@ -52,6 +52,23 @@ public class SmtpOtpMailService implements OtpMailService {
         );
     }
 
+    @Override
+    @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
+    public void sendWelcomeEmail(String email, String fullName, String tempPassword) {
+        sendTextMail(
+                email,
+                "Welcome to Fuzentrix",
+                """
+                        Hi %s,
+
+                        Your Fuzentrix account has been created.
+                        Your temporary password is: %s
+
+                        Please log in and change your password immediately.
+                        """.formatted(fullName, tempPassword)
+        );
+    }
+
     private void sendTextMail(String email, String subject, String textBody) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();

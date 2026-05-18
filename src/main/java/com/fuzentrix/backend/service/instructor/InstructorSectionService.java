@@ -12,7 +12,6 @@ import com.fuzentrix.backend.repository.CourseSectionRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
-import com.fuzentrix.backend.service.CourseContentGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,12 +32,10 @@ public class InstructorSectionService {
     private final SectionItemRepository itemRepository;
     private final CourseAuthorizationHelper authHelper;
     private final ResourceOwnershipValidator resourceValidator;
-    private final CourseContentGuard contentGuard;
 
     @Transactional
     public SectionResponse createSection(UUID courseId, CreateSectionRequest req, UUID userId) {
         Course course = authHelper.loadAndAuthorize(courseId, userId);
-        contentGuard.assertMutationAllowed(course);
 
         int sortOrder = sectionRepository.findMaxSortOrderByCourseId(courseId) + 1;
 
@@ -65,10 +62,8 @@ public class InstructorSectionService {
 
     @Transactional
     public SectionResponse updateSection(UUID courseId, Long sectionId, UpdateSectionRequest req, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
-        contentGuard.assertMutationAllowed(course);
-        contentGuard.assertSectionMutable(course, section);
 
         section.setTitle(req.getTitle());
         section.setDescription(req.getDescription());
@@ -79,10 +74,8 @@ public class InstructorSectionService {
 
     @Transactional
     public void deleteSection(UUID courseId, Long sectionId, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
-        contentGuard.assertMutationAllowed(course);
-        contentGuard.assertSectionMutable(course, section);
 
         OffsetDateTime now = OffsetDateTime.now();
         itemRepository.softDeleteBySectionId(sectionId, now, userId);
@@ -97,12 +90,7 @@ public class InstructorSectionService {
 
     @Transactional
     public List<SectionResponse> reorderSections(UUID courseId, List<Long> sectionIds, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
-        contentGuard.assertMutationAllowed(course);
-
-        if (course.getStatus() == PublishStatus.PUBLISHED) {
-            throw new IllegalStateException("Cannot reorder sections on a published course");
-        }
+        authHelper.loadAndAuthorize(courseId, userId);
 
         if (sectionIds.size() != new HashSet<>(sectionIds).size()) {
             throw new BadRequestException("Duplicate section IDs in reorder request");

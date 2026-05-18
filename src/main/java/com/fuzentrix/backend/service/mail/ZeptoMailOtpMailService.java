@@ -74,6 +74,26 @@ public class ZeptoMailOtpMailService implements OtpMailService {
         );
     }
 
+    @Override
+    @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
+    public void sendWelcomeEmail(String email, String fullName, String tempPassword) {
+        String escapedName = escapeHtml(fullName);
+        String escapedPassword = escapeHtml(tempPassword);
+        sendOtpEmail(
+                email,
+                "Welcome to Fuzentrix",
+                "Hi " + fullName + ", your Fuzentrix account has been created. Your temporary password is: " + tempPassword + ". Please log in and change your password immediately.",
+                """
+                        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#111827">
+                          <p>Hi %s,</p>
+                          <p>Your Fuzentrix account has been created. Your temporary password is:</p>
+                          <p style="font-size:24px;font-weight:700;letter-spacing:4px;">%s</p>
+                          <p>Please log in and change your password immediately.</p>
+                        </div>
+                        """.formatted(escapedName, escapedPassword)
+        );
+    }
+
     private void sendOtpEmail(String email, String subject, String textBody, String htmlBody) {
         AppMailProperties.Zepto zepto = mailProperties.getZepto();
 

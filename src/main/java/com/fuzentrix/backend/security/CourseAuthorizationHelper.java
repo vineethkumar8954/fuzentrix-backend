@@ -28,6 +28,7 @@ public class CourseAuthorizationHelper {
     }
 
     private boolean isAdmin(UUID userId) {
-        return permissionResolver.hasRole(userId, "ADMIN");
+        return permissionResolver.hasRole(userId, "ADMIN")
+            || permissionResolver.hasRole(userId, "SUPER_ADMIN");
     }
 }

@@ -14,6 +14,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.concurrent.RejectedExecutionException;
 
@@ -31,6 +33,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<Void>> handleNotFoundException(NotFoundException ex) {
         return ResponseEntity.status(404)
                 .body(ApiResult.error(404, ex.getMessage()));
+    }
+
+    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+    public ResponseEntity<ApiResult<Void>> handleFrameworkNotFound(Exception ex) {
+        log.warn("No route/resource found: {}", ex.getMessage());
+        return ResponseEntity.status(404)
+                .body(ApiResult.error(404, "Resource not found"));
     }
 
     @ExceptionHandler(ConflictException.class)

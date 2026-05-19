@@ -7,14 +7,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class CourseContentGuard {
 
-    /**
-     * Blocks mutations to an item that is currently under review.
-     * Published items are editable freely — changes go live immediately.
-     */
     public void assertItemMutable(SectionItem item) {
         if (item.getStatus() == PublishStatus.IN_REVIEW) {
             throw new IllegalStateException(
-                "Item is under review — no changes allowed until review is complete");
+                "Item is under review — no changes allowed until the admin completes the review");
+        }
+        if (item.getStatus() == PublishStatus.PUBLISHED) {
+            throw new IllegalStateException(
+                "Cannot modify a published item. Contact an admin to unpublish the course first.");
         }
     }
 }

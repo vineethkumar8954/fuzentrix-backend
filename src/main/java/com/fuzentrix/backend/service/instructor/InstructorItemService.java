@@ -99,9 +99,6 @@ public class InstructorItemService {
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         contentGuard.assertItemMutable(item);
 
-        if (item.getStatus() == PublishStatus.PUBLISHED) {
-            throw new BadRequestException("Cannot delete a published item. Contact an admin to unpublish the course first.");
-        }
         if (progressRepository.existsCompletedByItemId(itemId, ProgressStatus.COMPLETED)) {
             throw new BadRequestException("Cannot delete an item that students have completed.");
         }

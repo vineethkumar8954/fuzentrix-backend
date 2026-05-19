@@ -22,4 +22,8 @@ public interface VideoContentRepository extends JpaRepository<VideoContent, Long
     @Modifying
     @Query("UPDATE VideoContent v SET v.s3Key = :key WHERE v.mediaAssetId = :mediaAssetId")
     void updateS3KeyByMediaAssetId(@Param("mediaAssetId") Long mediaAssetId, @Param("key") String key);
+
+    @Modifying
+    @Query("UPDATE VideoContent v SET v.durationSeconds = :durationSeconds WHERE v.mediaAssetId = :mediaAssetId")
+    void updateDurationByMediaAssetId(@Param("mediaAssetId") Long mediaAssetId, @Param("durationSeconds") Integer durationSeconds);
 }

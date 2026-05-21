@@ -75,14 +75,17 @@ public interface CourseRepository extends JpaRepository<Course, UUID>, JpaSpecif
             SELECT c.* FROM courses c
             WHERE c.author_id = :authorId
               AND c.is_deleted = false
-              AND c.search_vector @@ plainto_tsquery('english', :query)
-            ORDER BY ts_rank(c.search_vector, plainto_tsquery('english', :query)) DESC
+              AND c.search_vector @@ to_tsquery('english',
+                  regexp_replace(trim(:query), '\\s+', ':* & ', 'g') || ':*')
+            ORDER BY ts_rank(c.search_vector, to_tsquery('english',
+                  regexp_replace(trim(:query), '\\s+', ':* & ', 'g') || ':*')) DESC
             """,
         countQuery = """
             SELECT COUNT(*) FROM courses c
             WHERE c.author_id = :authorId
               AND c.is_deleted = false
-              AND c.search_vector @@ plainto_tsquery('english', :query)
+              AND c.search_vector @@ to_tsquery('english',
+                  regexp_replace(trim(:query), '\\s+', ':* & ', 'g') || ':*')
             """)
     Page<Course> searchInstructorCourses(
             @Param("authorId") UUID authorId,

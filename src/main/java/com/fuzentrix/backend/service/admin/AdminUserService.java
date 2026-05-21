@@ -17,6 +17,7 @@ import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserSessionRepository;
 import com.fuzentrix.backend.service.mail.OtpMailService;
+import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -46,8 +47,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AdminUserService {
 
-    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("createdAt");
-    private static final Set<String> ADMIN_LEVEL_ROLES = Set.of("ADMIN", "SUPER_ADMIN");
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("createdAt", "email", "isActive");
+    private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
     private static final String TEMP_PASSWORD_CHARS =
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -79,6 +80,7 @@ public class AdminUserService {
                     .userId(u.getId())
                     .email(u.getEmail())
                     .fullName(profile != null ? profile.getFullName() : null)
+                    .mobileNumber(profile != null ? profile.getMobileNumber() : null)
                     .headline(profile != null ? profile.getHeadline() : null)
                     .avatarImgKey(profile != null ? profile.getAvatarImgKey() : null)
                     .roles(u.getRoles().stream().map(Role::getName).collect(Collectors.toList()))
@@ -95,6 +97,29 @@ public class AdminUserService {
         return buildDetailResponse(user);
     }
 
+    @Transactional(readOnly = true)
+    public AdminUserDetailResponse lookupUserByIdentity(String identity) {
+        if (identity == null || identity.isBlank()) {
+            throw new BadRequestException("identity is required");
+        }
+
+        String trimmed = identity.trim();
+        List<User> matches = trimmed.contains("@")
+                ? userRepository.findAllByExactEmailWithProfileAndRoles(
+                        IdentityNormalizationUtil.normalizeEmail(trimmed))
+                : userRepository.findAllByExactMobileWithProfileAndRoles(
+                        IdentityNormalizationUtil.normalizeIndianMobile(trimmed));
+
+        if (matches.isEmpty()) {
+            throw new ResourceNotFoundException("User not found");
+        }
+        if (matches.size() > 1) {
+            throw new ConflictException("Multiple users matched this identity");
+        }
+
+        return buildDetailResponse(matches.get(0));
+    }
+
     @Transactional
     public AdminCreateUserResponse createUser(
             AdminCreateUserRequest req, UUID actorId, boolean isSuperAdmin, String ipAddress) {
@@ -104,9 +129,9 @@ public class AdminUserService {
             throw new ConflictException("Email already in use");
         }
 
-        validateRoleNamesForCreate(req.getRoleNames(), isSuperAdmin);
+        validateRoleNameForCreate(req.getRoleName(), isSuperAdmin);
 
-        List<Role> roles = loadRolesByNames(req.getRoleNames());
+        Role role = loadRoleByName(req.getRoleName());
         String tempPassword = generateTempPassword();
 
         User user = User.builder()
@@ -114,7 +139,7 @@ public class AdminUserService {
                 .passwordHash(passwordEncoder.encode(tempPassword))
                 .isActive(true)
                 .build();
-        user.getRoles().addAll(roles);
+        user.getRoles().add(role);
         user = userRepository.save(user);
 
         UserProfile profile = UserProfile.builder()
@@ -128,7 +153,7 @@ public class AdminUserService {
         if (req.isSendWelcomeEmail()) {
             otpMailService.sendWelcomeEmail(normalizedEmail, req.getFullName(), tempPassword);
             auditLogService.log(actorId, "USER_CREATED", "USER", user.getId().toString(),
-                    Map.of("roleNames", req.getRoleNames(), "emailSent", true), ipAddress);
+                    Map.of("roleName", role.getName(), "emailSent", true), ipAddress);
             return AdminCreateUserResponse.builder()
                     .user(detail)
                     .temporaryPassword(null)
@@ -138,7 +163,7 @@ public class AdminUserService {
                 throw new AccessDeniedException("Only SUPER_ADMIN can create users without sending a welcome email");
             }
             auditLogService.log(actorId, "USER_CREATED", "USER", user.getId().toString(),
-                    Map.of("roleNames", req.getRoleNames(), "emailSent", false), ipAddress);
+                    Map.of("roleName", role.getName(), "emailSent", false), ipAddress);
             return AdminCreateUserResponse.builder()
                     .user(detail)
                     .temporaryPassword(tempPassword)
@@ -154,14 +179,17 @@ public class AdminUserService {
         if (!action.equals("DEACTIVATE") && !action.equals("REACTIVATE")) {
             throw new BadRequestException("Invalid action: " + action + ". Allowed: DEACTIVATE, REACTIVATE");
         }
+        if (userId.equals(actorId)) {
+            throw new BadRequestException("Cannot change your own account status");
+        }
 
-        User target = userRepository.findById(userId)
+        User target = userRepository.findByIdWithAuthorities(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        boolean targetIsAdmin = target.getRoles().stream()
-                .anyMatch(r -> ADMIN_LEVEL_ROLES.contains(r.getName()));
-        if (targetIsAdmin && !isSuperAdmin) {
-            throw new AccessDeniedException("ADMIN cannot modify ADMIN or SUPER_ADMIN users");
+        boolean targetIsSuperAdmin = target.getRoles().stream()
+                .anyMatch(r -> SUPER_ADMIN_ROLE.equals(r.getName()));
+        if (targetIsSuperAdmin && !isSuperAdmin) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can modify SUPER_ADMIN users");
         }
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -180,7 +208,7 @@ public class AdminUserService {
             auditLogService.log(actorId, "USER_REACTIVATED", "USER", userId.toString(), meta, ipAddress);
         }
         userRepository.save(target);
-        return getUserDetail(userId);
+        return buildDetailResponse(target);
     }
 
     @Transactional
@@ -188,7 +216,7 @@ public class AdminUserService {
         if (userId.equals(actorId)) {
             throw new BadRequestException("Cannot delete own account");
         }
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (userRepository.hasActiveOrCompletedEnrollments(userId,
@@ -225,6 +253,18 @@ public class AdminUserService {
                         .isGranted(Boolean.TRUE.equals(up.getIsGranted()))
                         .build())
                 .collect(Collectors.toList());
+        Set<String> rolePermissions = user.getRoles().stream()
+                .flatMap(role -> role.getPermissions().stream())
+                .map(permission -> permission.getName())
+                .collect(Collectors.toSet());
+        Set<String> effectivePermissions = new java.util.HashSet<>(rolePermissions);
+        for (AdminUserDetailResponse.PermissionOverrideDto override : overrides) {
+            if (override.isGranted()) {
+                effectivePermissions.add(override.getPermissionName());
+            } else {
+                effectivePermissions.remove(override.getPermissionName());
+            }
+        }
 
         return AdminUserDetailResponse.builder()
                 .userId(user.getId())
@@ -238,31 +278,32 @@ public class AdminUserService {
                 .mobileNumber(profile != null ? profile.getMobileNumber() : null)
                 .avatarImgKey(profile != null ? profile.getAvatarImgKey() : null)
                 .roles(user.getRoles().stream().map(Role::getName).collect(Collectors.toList()))
+                .rolePermissions(rolePermissions.stream().sorted().toList())
+                .effectivePermissions(effectivePermissions.stream().sorted().toList())
                 .permissionOverrides(overrides)
                 .enrollmentCount(enrollmentCount)
                 .activeSessionCount(activeSessionCount)
                 .build();
     }
 
-    private void validateRoleNamesForCreate(List<String> roleNames, boolean isSuperAdmin) {
-        if (!isSuperAdmin) {
-            for (String name : roleNames) {
-                if (ADMIN_LEVEL_ROLES.contains(name)) {
-                    throw new AccessDeniedException("ADMIN cannot assign ADMIN or SUPER_ADMIN roles");
-                }
-            }
+    private void validateRoleNameForCreate(String roleName, boolean isSuperAdmin) {
+        String normalizedRoleName = normalizeRoleName(roleName);
+        if (!isSuperAdmin && SUPER_ADMIN_ROLE.equals(normalizedRoleName)) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can assign SUPER_ADMIN");
         }
     }
 
-    private List<Role> loadRolesByNames(List<String> names) {
-        List<Role> roles = roleRepository.findByNameIn(names);
-        if (roles.size() != names.size()) {
-            Set<String> found = roles.stream().map(Role::getName).collect(Collectors.toSet());
-            String missing = names.stream().filter(n -> !found.contains(n))
-                    .collect(Collectors.joining(", "));
-            throw new BadRequestException("Unknown role: " + missing);
+    private Role loadRoleByName(String name) {
+        String normalizedRoleName = normalizeRoleName(name);
+        return roleRepository.findByName(normalizedRoleName)
+                .orElseThrow(() -> new BadRequestException("Unknown role: " + normalizedRoleName));
+    }
+
+    private String normalizeRoleName(String roleName) {
+        if (roleName == null || roleName.isBlank()) {
+            throw new BadRequestException("Role name is required");
         }
-        return roles;
+        return roleName.trim().toUpperCase();
     }
 
     private Specification<User> buildUserSpec(String search, String role, Boolean isActive) {

@@ -24,6 +24,8 @@ public class AdminUserDetailResponse {
     private final String avatarImgKey;
     // Auth summary
     private final List<String> roles;
+    private final List<String> rolePermissions;
+    private final List<String> effectivePermissions;
     private final List<PermissionOverrideDto> permissionOverrides;
     private final long enrollmentCount;
     private final long activeSessionCount;

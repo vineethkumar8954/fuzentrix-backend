@@ -2,10 +2,13 @@ package com.fuzentrix.backend.service.admin;
 
 import com.fuzentrix.backend.dto.request.admin.AdminEnrollUsersRequest;
 import com.fuzentrix.backend.dto.request.admin.AdminEnrollmentStatusRequest;
+import com.fuzentrix.backend.dto.response.admin.AdminAssignableCourseResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminEnrollUsersResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminEnrollmentDetailResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminEnrollmentSummaryResponse;
+import com.fuzentrix.backend.dto.response.admin.AdminMemberLookupResponse;
 import com.fuzentrix.backend.entity.Course;
+import com.fuzentrix.backend.entity.Role;
 import com.fuzentrix.backend.entity.Enrollment;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
@@ -13,11 +16,13 @@ import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.EnrollmentType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
+import com.fuzentrix.backend.exception.ConflictException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import com.fuzentrix.backend.repository.CourseRepository;
 import com.fuzentrix.backend.repository.EnrollmentRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -43,12 +48,86 @@ public class AdminEnrollmentService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS =
             Set.of("enrolledAt", "completionPercentage", "lastAccessedAt");
+    private static final Set<String> ASSIGNABLE_COURSE_SORT_FIELDS =
+            Set.of("title", "updatedAt", "createdAt");
 
     private final EnrollmentRepository enrollmentRepository;
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final SectionItemRepository sectionItemRepository;
     private final AdminAuditLogService auditLogService;
+
+    @Transactional(readOnly = true)
+    public AdminMemberLookupResponse lookupMemberByIdentity(String identity) {
+        if (identity == null || identity.isBlank()) {
+            throw new BadRequestException("identity is required");
+        }
+
+        String trimmed = identity.trim();
+        String email = trimmed.contains("@") ? IdentityNormalizationUtil.normalizeEmail(trimmed) : null;
+        String mobileNumber = email == null
+                ? IdentityNormalizationUtil.normalizeIndianMobile(trimmed)
+                : null;
+
+        List<User> matches = email != null
+                ? userRepository.findAllByExactEmailWithProfileAndRoles(email)
+                : userRepository.findAllByExactMobileWithProfileAndRoles(mobileNumber);
+        if (matches.isEmpty()) {
+            throw new ResourceNotFoundException("Member not found");
+        }
+        if (matches.size() > 1) {
+            throw new ConflictException("Multiple members matched this identity");
+        }
+
+        User user = matches.get(0);
+        UserProfile profile = user.getUserProfile();
+
+        return AdminMemberLookupResponse.builder()
+                .userId(user.getId())
+                .email(user.getEmail())
+                .fullName(profile != null ? profile.getFullName() : null)
+                .mobileNumber(profile != null ? profile.getMobileNumber() : null)
+                .roles(user.getRoles().stream().map(Role::getName).sorted().toList())
+                .isActive(user.getIsActive())
+                .enrollmentCount(enrollmentRepository.countByUserId(user.getId()))
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AdminAssignableCourseResponse> listAssignableCourses(
+            String search, int page, int size, String sortBy, String sortDir) {
+
+        if (!ASSIGNABLE_COURSE_SORT_FIELDS.contains(sortBy)) {
+            throw new BadRequestException(
+                    "Invalid sortBy: " + sortBy + ". Allowed: " + ASSIGNABLE_COURSE_SORT_FIELDS);
+        }
+
+        Sort sort = Sort.by(
+                sortDir.equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC, sortBy);
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<Course> courses = courseRepository.findAll((root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (query != null && !Long.class.isAssignableFrom(query.getResultType())) {
+                root.fetch("author", JoinType.INNER).fetch("userProfile", JoinType.LEFT);
+                query.distinct(true);
+            }
+
+            predicates.add(cb.equal(root.get("status"), PublishStatus.PUBLISHED));
+            predicates.add(cb.equal(root.get("isDeleted"), false));
+
+            if (search != null && !search.isBlank()) {
+                predicates.add(cb.like(
+                        cb.lower(root.get("title")),
+                        "%" + search.trim().toLowerCase() + "%"));
+            }
+
+            return cb.and(predicates.toArray(Predicate[]::new));
+        }, pageable);
+
+        return courses.map(this::buildAssignableCourseResponse);
+    }
 
     @Transactional(readOnly = true)
     public Page<AdminEnrollmentSummaryResponse> listEnrollments(
@@ -243,6 +322,35 @@ public class AdminEnrollmentService {
                 .courseId(e.getCourse().getId())
                 .courseTitle(e.getCourse().getTitle())
                 .build();
+    }
+
+    private AdminAssignableCourseResponse buildAssignableCourseResponse(Course course) {
+        UserProfile profile = course.getAuthor().getUserProfile();
+        long[] counts = fetchEnrollmentCounts(course.getId());
+
+        return AdminAssignableCourseResponse.builder()
+                .courseId(course.getId())
+                .title(course.getTitle())
+                .status(course.getStatus().name())
+                .updatedAt(course.getUpdatedAt())
+                .authorId(course.getAuthor().getId())
+                .authorEmail(course.getAuthor().getEmail())
+                .authorFullName(profile != null ? profile.getFullName() : null)
+                .activeEnrollments(counts[0])
+                .completedEnrollments(counts[1])
+                .revokedEnrollments(counts[2])
+                .build();
+    }
+
+    private long[] fetchEnrollmentCounts(UUID courseId) {
+        List<Object[]> rows = enrollmentRepository.countEnrollmentStatusByCourseId(courseId);
+        if (rows == null || rows.isEmpty()) return new long[]{0, 0, 0};
+        Object[] row = rows.get(0);
+        return new long[]{
+                row[0] != null ? ((Number) row[0]).longValue() : 0L,
+                row[1] != null ? ((Number) row[1]).longValue() : 0L,
+                row[2] != null ? ((Number) row[2]).longValue() : 0L
+        };
     }
 
     private Specification<Enrollment> buildEnrollmentSpec(

@@ -5,6 +5,8 @@ import com.fuzentrix.backend.repository.AdminAuditLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +18,7 @@ public class AdminAuditLogService {
 
     private final AdminAuditLogRepository auditLogRepository;
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(
         UUID actorId,
         String action,
@@ -40,6 +43,7 @@ public class AdminAuditLogService {
         log.debug("Audit: actor={} action={} target={}/{}", actorId, action, targetType, targetId);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(
         UUID actorId,
         String action,

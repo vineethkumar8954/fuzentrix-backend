@@ -11,11 +11,14 @@ import com.fuzentrix.backend.service.admin.AdminCourseService;
 import com.fuzentrix.backend.util.AdminPrincipalHelper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -31,6 +34,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/courses")
 @RequiredArgsConstructor
+@Validated
 public class AdminCourseController {
 
     private final AdminCourseService courseService;
@@ -43,8 +47,8 @@ public class AdminCourseController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID authorId,
             @RequestParam(defaultValue = "true") boolean isDeleted,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String sortDir) {
 
@@ -65,8 +69,8 @@ public class AdminCourseController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ApiResult<Page<AdminReviewHistoryItemResponse>>> getReviewHistory(
             @PathVariable UUID courseId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
 
         return ResponseEntity.ok(ApiResult.ok(courseService.getReviewHistory(courseId, page, size)));
     }

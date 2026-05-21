@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,6 +16,8 @@ public class ProfileResponse {
     private UUID userId;
     private String email;
     private String role;
+    private List<String> roles;
+    private List<String> permissions;
     private String fullName;
     private String avatarUrl;
     private String headline;

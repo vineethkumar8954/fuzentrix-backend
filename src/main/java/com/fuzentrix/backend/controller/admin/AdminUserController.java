@@ -15,6 +15,8 @@ import com.fuzentrix.backend.service.admin.AdminRolePermissionService;
 import com.fuzentrix.backend.service.admin.AdminUserService;
 import com.fuzentrix.backend.util.AdminPrincipalHelper;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -23,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -39,7 +42,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/users")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize("hasAuthority('USER_MANAGE')")
+@Validated
 public class AdminUserController {
 
     private final AdminUserService adminUserService;
@@ -51,8 +55,8 @@ public class AdminUserController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) Boolean isActive,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String sortDir,
             HttpServletRequest httpRequest) {
@@ -61,6 +65,13 @@ public class AdminUserController {
         Page<AdminUserSummaryResponse> result = adminUserService.listUsers(
                 search, role, isActive, page, size, sortBy, sortDir, ip);
         return ResponseEntity.ok(ApiResult.ok(result));
+    }
+
+    @GetMapping("/lookup")
+    public ResponseEntity<ApiResult<AdminUserDetailResponse>> lookupUser(
+            @RequestParam String identity) {
+
+        return ResponseEntity.ok(ApiResult.ok(adminUserService.lookupUserByIdentity(identity)));
     }
 
     @GetMapping("/{userId}")
@@ -126,7 +137,7 @@ public class AdminUserController {
         boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
         String ip = principalHelper.getIpAddress(httpRequest);
         AdminUserDetailResponse response = adminRolePermissionService.assignRoles(
-                userId, request.getInputData().getRoleNames(), currentUser.getId(), isSuperAdmin, ip);
+                userId, request.getInputData().getRoleName(), currentUser.getId(), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
@@ -138,7 +149,6 @@ public class AdminUserController {
     }
 
     @PutMapping("/{userId}/permissions/{permissionName}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResult<AdminUserPermissionsResponse>> setPermissionOverride(
             @PathVariable UUID userId,
             @PathVariable String permissionName,

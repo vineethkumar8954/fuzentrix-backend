@@ -14,6 +14,7 @@ public class AdminUserSummaryResponse {
     private final UUID userId;
     private final String email;
     private final String fullName;
+    private final String mobileNumber;
     private final String headline;
     private final String avatarImgKey;
     private final List<String> roles;

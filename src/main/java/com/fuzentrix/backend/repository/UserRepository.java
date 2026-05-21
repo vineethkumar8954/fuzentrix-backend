@@ -6,11 +6,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
+
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 @Repository
@@ -37,8 +41,8 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             SELECT DISTINCT u FROM User u
             LEFT JOIN FETCH u.roles r
             LEFT JOIN FETCH r.permissions
-            LEFT JOIN FETCH u.userPermissions up
-            LEFT JOIN FETCH up.permission
+            LEFT JOIN FETCH u.userPermissions userPerm
+            LEFT JOIN FETCH userPerm.permission
             WHERE LOWER(u.email) = LOWER(:email)
             """)
     Optional<User> findByEmailWithAuthorities(@Param("email") String email);
@@ -49,9 +53,38 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             LEFT JOIN FETCH r.permissions
             LEFT JOIN FETCH u.userPermissions up
             LEFT JOIN FETCH up.permission
+            LEFT JOIN FETCH u.userProfile
+            WHERE LOWER(u.email) = LOWER(:email)
+            """)
+    List<User> findAllByExactEmailWithProfileAndRoles(@Param("email") String email);
+
+    @Query("""
+            SELECT DISTINCT u FROM User u
+            LEFT JOIN FETCH u.roles r
+            LEFT JOIN FETCH r.permissions
+            LEFT JOIN FETCH u.userPermissions userPerm
+            LEFT JOIN FETCH userPerm.permission
+            LEFT JOIN FETCH u.userProfile profile
+            WHERE profile.mobileNumber = :mobileNumber
+            """)
+    List<User> findAllByExactMobileWithProfileAndRoles(@Param("mobileNumber") String mobileNumber);
+
+    @Query("""
+            SELECT DISTINCT u FROM User u
+            LEFT JOIN FETCH u.roles r
+            LEFT JOIN FETCH r.permissions
+            LEFT JOIN FETCH u.userPermissions up
+            LEFT JOIN FETCH up.permission
             WHERE u.id = :userId
             """)
     Optional<User> findByIdWithAuthorities(@Param("userId") UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.id = :userId
+            """)
+    Optional<User> findByIdForUpdate(@Param("userId") UUID userId);
 
     @Query("""
             SELECT DISTINCT u FROM User u

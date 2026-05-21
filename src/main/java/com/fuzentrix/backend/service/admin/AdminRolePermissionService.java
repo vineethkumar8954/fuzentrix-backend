@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AdminRolePermissionService {
 
-    private static final Set<String> ADMIN_LEVEL_ROLES = Set.of("ADMIN", "SUPER_ADMIN");
+    private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
@@ -47,6 +47,10 @@ public class AdminRolePermissionService {
                         .id(role.getId())
                         .name(role.getName())
                         .description(role.getDescription())
+                        .permissions(role.getPermissions().stream()
+                                .map(Permission::getName)
+                                .sorted()
+                                .toList())
                         .build())
                 .collect(Collectors.toList());
     }
@@ -63,45 +67,49 @@ public class AdminRolePermissionService {
 
     @Transactional
     public AdminUserDetailResponse assignRoles(
-            UUID userId, List<String> roleNames, UUID actorId, boolean isSuperAdmin, String ipAddress) {
+            UUID userId, String roleName, UUID actorId, boolean isSuperAdmin, String ipAddress) {
 
         User target = userRepository.findByIdWithAuthorities(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        boolean targetIsAdmin = target.getRoles().stream()
-                .anyMatch(r -> ADMIN_LEVEL_ROLES.contains(r.getName()));
-        if (targetIsAdmin && !isSuperAdmin) {
-            throw new AccessDeniedException("ADMIN cannot modify ADMIN or SUPER_ADMIN users");
+        if (userId.equals(actorId)) {
+            throw new BadRequestException("Cannot change your own role");
         }
 
-        if (!isSuperAdmin) {
-            for (String name : roleNames) {
-                if (ADMIN_LEVEL_ROLES.contains(name)) {
-                    throw new AccessDeniedException("ADMIN cannot assign ADMIN or SUPER_ADMIN roles");
-                }
-            }
+        boolean targetIsSuperAdmin = hasRole(target, SUPER_ADMIN_ROLE);
+        if (targetIsSuperAdmin && !isSuperAdmin) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can modify SUPER_ADMIN users");
         }
 
-        List<Role> newRoles = loadRolesByNames(roleNames);
+        String normalizedRoleName = normalizeRoleName(roleName);
+        if (SUPER_ADMIN_ROLE.equals(normalizedRoleName) && !isSuperAdmin) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can assign SUPER_ADMIN");
+        }
+
+        Role newRole = loadRoleByName(normalizedRoleName);
 
         List<String> previousRoles = target.getRoles().stream()
                 .map(Role::getName)
                 .collect(Collectors.toList());
 
         target.getRoles().clear();
-        target.getRoles().addAll(newRoles);
+        target.getRoles().add(newRole);
         userRepository.save(target);
 
-        List<String> newRoleNames = newRoles.stream().map(Role::getName).collect(Collectors.toList());
         auditLogService.log(actorId, "ROLE_ASSIGNED", "USER", userId.toString(),
                 Map.of(),
                 Map.of("roles", previousRoles),
-                Map.of("roles", newRoleNames),
+                Map.of("role", newRole.getName()),
                 ipAddress);
 
         return adminUserService.getUserDetail(userId);
     }
 
+    private boolean hasRole(User user, String roleName) {
+        return user.getRoles().stream().anyMatch(role -> roleName.equals(role.getName()));
+    }
+
+    @Transactional(readOnly = true)
     public AdminUserPermissionsResponse getUserPermissions(UUID userId) {
         User user = userRepository.findByIdWithAuthorities(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -130,8 +138,8 @@ public class AdminRolePermissionService {
 
         return AdminUserPermissionsResponse.builder()
                 .userId(userId)
-                .rolePermissions(new ArrayList<>(rolePermissions))
-                .effectivePermissions(new ArrayList<>(effective))
+                .rolePermissions(rolePermissions.stream().sorted().toList())
+                .effectivePermissions(effective.stream().sorted().toList())
                 .overrides(overrideDtos)
                 .build();
     }
@@ -140,8 +148,15 @@ public class AdminRolePermissionService {
     public AdminUserPermissionsResponse setPermissionOverride(
             UUID userId, String permissionName, Boolean isGranted, UUID actorId, String ipAddress) {
 
-        userRepository.findById(userId)
+        User target = userRepository.findByIdWithAuthorities(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (userId.equals(actorId)) {
+            throw new BadRequestException("Cannot change your own permissions");
+        }
+        if (hasRole(target, SUPER_ADMIN_ROLE)) {
+            throw new AccessDeniedException("SUPER_ADMIN permissions are managed by the role");
+        }
 
         Permission permission = permissionRepository.findByName(permissionName)
                 .orElseThrow(() -> new BadRequestException("Unknown permission: " + permissionName));
@@ -159,14 +174,15 @@ public class AdminRolePermissionService {
         return getUserPermissions(userId);
     }
 
-    private List<Role> loadRolesByNames(List<String> names) {
-        List<Role> roles = roleRepository.findByNameIn(names);
-        if (roles.size() != names.size()) {
-            Set<String> found = roles.stream().map(Role::getName).collect(Collectors.toSet());
-            String missing = names.stream().filter(n -> !found.contains(n))
-                    .collect(Collectors.joining(", "));
-            throw new BadRequestException("Unknown role: " + missing);
+    private Role loadRoleByName(String name) {
+        return roleRepository.findByName(name)
+                .orElseThrow(() -> new BadRequestException("Unknown role: " + name));
+    }
+
+    private String normalizeRoleName(String roleName) {
+        if (roleName == null || roleName.isBlank()) {
+            throw new BadRequestException("Role name is required");
         }
-        return roles;
+        return roleName.trim().toUpperCase();
     }
 }

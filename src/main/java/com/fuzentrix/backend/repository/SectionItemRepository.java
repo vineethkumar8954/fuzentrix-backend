@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +24,9 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
 
     @Query("SELECT COALESCE(MAX(si.sortOrder), 0) FROM SectionItem si WHERE si.section.id = :sectionId AND si.isDeleted = false")
     int findMaxSortOrderBySectionId(@Param("sectionId") Long sectionId);
+
+    @Query("SELECT COUNT(si) > 0 FROM SectionItem si WHERE si.section.course.id = :courseId AND si.isDeleted = false AND si.status = :status")
+    boolean existsByCourseIdAndStatus(@Param("courseId") UUID courseId, @Param("status") PublishStatus status);
 
     // Bulk update — used by APPROVE transition to mark all items as PUBLISHED
     @Modifying
@@ -83,4 +88,29 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
     List<SectionItem> findPublishedItemsWithSectionForCourse(
             @Param("courseId") UUID courseId,
             @Param("published") PublishStatus published);
+
+    @Query("""
+        SELECT COUNT(si) FROM SectionItem si
+        JOIN si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND si.itemType <> :codingTask
+        """)
+    long countCompletablePublishedItemsByCourseId(
+            @Param("courseId") UUID courseId,
+            @Param("published") PublishStatus published,
+            @Param("codingTask") ItemType codingTask);
+
+    @Query("""
+        SELECT si FROM SectionItem si
+        JOIN FETCH si.section cs
+        JOIN FETCH cs.course c
+        JOIN FETCH c.author a
+        LEFT JOIN FETCH a.userProfile
+        WHERE si.status = :status AND si.isDeleted = false
+        ORDER BY si.updatedAt ASC
+        """)
+    Page<SectionItem> findAllByStatus(@Param("status") PublishStatus status, Pageable pageable);
 }

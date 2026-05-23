@@ -7,7 +7,6 @@ import com.fuzentrix.backend.dto.response.QuestionOptionResponse;
 import com.fuzentrix.backend.dto.response.QuizQuestionResponse;
 import com.fuzentrix.backend.entity.*;
 import com.fuzentrix.backend.enums.ItemType;
-import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.QuestionType;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
@@ -110,19 +109,13 @@ public class InstructorQuizService {
     @Transactional
     public List<QuizQuestionResponse> reorderQuestions(UUID courseId, Long itemId,
                                                         List<Long> questionIds, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         if (item.getItemType() != ItemType.QUIZ) {
             throw new BadRequestException("Item is not a quiz");
         }
         Quiz quiz = quizRepository.findByItemId(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quiz not found"));
-        contentGuard.assertMutationAllowed(course);
-
-        if (course.getStatus() == PublishStatus.PUBLISHED) {
-            throw new IllegalStateException("Cannot reorder questions on a published course");
-        }
-
         if (questionIds.size() != new HashSet<>(questionIds).size()) {
             throw new BadRequestException("Duplicate question IDs in reorder request");
         }
@@ -159,8 +152,7 @@ public class InstructorQuizService {
         }
         Quiz quiz = quizRepository.findByItemId(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quiz not found"));
-        contentGuard.assertMutationAllowed(course);
-        contentGuard.assertSectionMutable(course, item.getSection());
+        contentGuard.assertItemMutable(item);
         return new GuardResult(course, item, quiz);
     }
 

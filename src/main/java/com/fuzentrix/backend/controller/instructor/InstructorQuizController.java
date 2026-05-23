@@ -70,7 +70,7 @@ public class InstructorQuizController {
 
     @Operation(summary = "Update a question",
             description = "Performs a full replace of the question and all its options. " +
-                          "questionType can be changed. Blocked if course is IN_REVIEW or section is PUBLISHED.")
+                          "questionType can be changed. Blocked if item is IN_REVIEW.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Question updated"),
         @ApiResponse(responseCode = "400", description = "Validation error or option rules violated"),
@@ -112,7 +112,7 @@ public class InstructorQuizController {
 
     @Operation(summary = "Reorder questions",
             description = "Reassigns sort order based on the provided ordered list of question IDs. " +
-                          "Must include ALL and ONLY questions in the quiz. Blocked on PUBLISHED or IN_REVIEW courses.")
+                          "Must include ALL and ONLY questions in the quiz. Blocked on PUBLISHED courses.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Questions reordered"),
         @ApiResponse(responseCode = "400", description = "Duplicate IDs or missing/extra questions"),

@@ -22,8 +22,11 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.HashSet;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -200,6 +203,8 @@ public class UserProfileService {
                 .userId(profile.getUserId())
                 .email(profile.getUser().getEmail())
                 .role(resolvePrimaryRole(profile.getUser()))
+                .roles(resolveRoles(profile.getUser()))
+                .permissions(resolvePermissions(profile.getUser()))
                 .fullName(profile.getFullName())
                 .avatarUrl(getAvatarPresignedUrl(profile.getAvatarImgKey()))
                 .headline(profile.getHeadline())
@@ -246,6 +251,34 @@ public class UserProfileService {
             return "educator";
         }
         return "student";
+    }
+
+    private List<String> resolveRoles(User user) {
+        return user.getRoles().stream()
+                .map(role -> role.getName())
+                .sorted()
+                .toList();
+    }
+
+    private List<String> resolvePermissions(User user) {
+        Set<String> permissions = new HashSet<>();
+
+        user.getRoles().forEach(role ->
+                role.getPermissions().forEach(permission ->
+                        permissions.add(permission.getName())));
+
+        user.getUserPermissions().forEach(userPermission -> {
+            String permissionName = userPermission.getPermission().getName();
+            if (Boolean.TRUE.equals(userPermission.getIsGranted())) {
+                permissions.add(permissionName);
+            } else {
+                permissions.remove(permissionName);
+            }
+        });
+
+        return permissions.stream()
+                .sorted()
+                .toList();
     }
 
     private String requireNonBlank(String value, String fieldLabel, int maxLength) {

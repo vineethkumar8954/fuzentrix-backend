@@ -3,7 +3,6 @@ package com.fuzentrix.backend.controller.instructor;
 import com.fuzentrix.backend.dto.common.ApiRequest;
 import com.fuzentrix.backend.dto.common.ApiResult;
 import com.fuzentrix.backend.dto.request.CreateCourseRequest;
-import com.fuzentrix.backend.dto.request.StatusActionRequest;
 import com.fuzentrix.backend.dto.request.UpdateCourseRequest;
 import com.fuzentrix.backend.dto.response.CourseDetailResponse;
 import com.fuzentrix.backend.dto.response.CourseResponse;
@@ -99,7 +98,7 @@ public class InstructorCourseController {
         return ResponseEntity.ok(ApiResult.ok(data));
     }
 
-    @Operation(summary = "Update course", description = "Updates course metadata. Blocked if course is IN_REVIEW or PUBLISHED.")
+    @Operation(summary = "Update course", description = "Updates course metadata (title, description, thumbnail, unlock strategy). Allowed on published courses.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Course updated"),
         @ApiResponse(responseCode = "400", description = "Validation error"),
@@ -134,26 +133,4 @@ public class InstructorCourseController {
                 .success(true).statusCode(200).message("Course deleted").data(null).build());
     }
 
-    @Operation(summary = "Update course status",
-            description = "Performs a status transition on the course via the state machine. " +
-                          "Valid transitions: DRAFT→IN_REVIEW (SUBMIT_FOR_REVIEW), " +
-                          "IN_REVIEW→PUBLISHED (APPROVE), IN_REVIEW→NEEDS_REVISION (REQUEST_REVISION), " +
-                          "PUBLISHED→DRAFT (UNPUBLISH, admin only).")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Status updated"),
-        @ApiResponse(responseCode = "400", description = "Validation error"),
-        @ApiResponse(responseCode = "403", description = "Insufficient permissions for this action"),
-        @ApiResponse(responseCode = "404", description = "Course not found"),
-        @ApiResponse(responseCode = "409", description = "Transition not allowed from current status")
-    })
-    @PreAuthorize("hasAnyAuthority('COURSE_MANAGE','COURSE_REVIEW')")
-    @PatchMapping("/courses/{courseId}/status")
-    public ResponseEntity<ApiResult<CourseResponse>> updateStatus(
-            @AuthenticationPrincipal CustomUserDetails currentUser,
-            @PathVariable java.util.UUID courseId,
-            @RequestBody @Valid ApiRequest<StatusActionRequest> request) {
-        CourseResponse data = courseService.updateStatus(courseId, request.getInputData().getAction(), currentUser.getId());
-        return ResponseEntity.ok(ApiResult.ok(data).toBuilder()
-                .requestToken(request.getRequestToken()).build());
-    }
 }

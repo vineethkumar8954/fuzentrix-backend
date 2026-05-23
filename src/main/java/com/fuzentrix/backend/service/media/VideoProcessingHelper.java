@@ -45,7 +45,8 @@ public class VideoProcessingHelper {
         asset.setTranscodeEndedAt(OffsetDateTime.now());
         mediaAssetRepository.save(asset);
         videoContentRepository.updateS3KeyByMediaAssetId(mediaId, manifestKey);
-        log.info("Asset marked READY. mediaId={} manifestKey={}", mediaId, manifestKey);
+        videoContentRepository.updateDurationByMediaAssetId(mediaId, durationSeconds);
+        log.info("Asset marked READY. mediaId={} manifestKey={} durationSeconds={}", mediaId, manifestKey, durationSeconds);
     }
 
     /**

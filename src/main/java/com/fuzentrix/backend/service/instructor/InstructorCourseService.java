@@ -8,19 +8,14 @@ import com.fuzentrix.backend.dto.response.CourseResponse;
 import com.fuzentrix.backend.entity.Course;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.enums.CourseUnlockStrategy;
-import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.PublishStatus;
-import com.fuzentrix.backend.enums.StatusAction;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import java.time.OffsetDateTime;
 import com.fuzentrix.backend.repository.CourseSectionRepository;
 import com.fuzentrix.backend.repository.CourseRepository;
-import com.fuzentrix.backend.repository.EnrollmentRepository;
-import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
-import com.fuzentrix.backend.service.CourseStatusStateMachine;
 import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,10 +35,7 @@ public class InstructorCourseService {
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
     private final CourseSectionRepository sectionRepository;
-    private final SectionItemRepository itemRepository;
-    private final EnrollmentRepository enrollmentRepository;
     private final CourseAuthorizationHelper authHelper;
-    private final CourseStatusStateMachine stateMachine;
     private final S3KeyGenerator s3KeyGenerator;
 
     @Transactional
@@ -117,11 +109,6 @@ public class InstructorCourseService {
         log.debug("updateCourse courseId={} userId={}", courseId, userId);
         Course course = authHelper.loadAndAuthorize(courseId, userId);
 
-        if (course.getStatus() == PublishStatus.PUBLISHED || course.getStatus() == PublishStatus.IN_REVIEW) {
-            throw new IllegalStateException(
-                "Cannot update course in " + course.getStatus() + " status");
-        }
-
         if (req.getThumbnailImgKey() != null) {
             s3KeyGenerator.validateS3Key(req.getThumbnailImgKey(), courseId);
         }
@@ -143,33 +130,14 @@ public class InstructorCourseService {
     public void deleteCourse(UUID courseId, UUID userId) {
         log.debug("deleteCourse courseId={} userId={}", courseId, userId);
         Course course = authHelper.loadAndAuthorize(courseId, userId);
+        if (course.getStatus() == PublishStatus.PUBLISHED) {
+            throw new BadRequestException("Cannot delete a published course. Unpublish it first.");
+        }
         course.setIsDeleted(true);
         course.setUpdatedBy(userId);
         course.setDeletedAt(OffsetDateTime.now());
         course.setDeletedBy(userId);
         courseRepository.save(course);
-    }
-
-    @Transactional
-    public CourseResponse updateStatus(UUID courseId, StatusAction action, UUID userId) {
-        log.debug("updateStatus courseId={} action={} userId={}", courseId, action, userId);
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
-
-        PublishStatus newStatus = stateMachine.transition(course.getStatus(), action);
-        course.setStatus(newStatus);
-        course.setUpdatedBy(userId);
-
-        if (action == StatusAction.APPROVE) {
-            sectionRepository.updateStatusByCourseId(courseId, PublishStatus.PUBLISHED);
-            itemRepository.updateStatusByCourseId(courseId, PublishStatus.PUBLISHED);
-            int resetCount = enrollmentRepository.resetCompletedEnrollments(
-                    courseId, EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED);
-            if (resetCount > 0) {
-                log.info("Reset {} COMPLETED enrollments to ACTIVE for course {} after publish", resetCount, courseId);
-            }
-        }
-
-        return toCourseResponse(courseRepository.save(course));
     }
 
     private CourseResponse toCourseResponse(Course course) {

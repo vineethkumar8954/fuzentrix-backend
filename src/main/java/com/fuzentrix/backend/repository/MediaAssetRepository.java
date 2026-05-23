@@ -24,6 +24,8 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, Long> {
 
     List<MediaAsset> findByCourseIdAndIsDeletedFalseOrderByCreatedAtDesc(UUID courseId);
 
+    boolean existsByUploadedByAndIsDeletedFalse(UUID uploadedBy);
+
     // Used by TranscodeScheduler
     boolean existsByUploadStatus(UploadStatus uploadStatus);
     Optional<MediaAsset> findFirstByUploadStatusOrderByCreatedAtAsc(UploadStatus uploadStatus);

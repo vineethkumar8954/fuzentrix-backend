@@ -154,11 +154,14 @@ public class AdminUserController {
             @PathVariable String permissionName,
             @RequestBody @Valid ApiRequest<AdminSetPermissionOverrideRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
+        boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
         String ip = principalHelper.getIpAddress(httpRequest);
         AdminUserPermissionsResponse response = adminRolePermissionService.setPermissionOverride(
-                userId, permissionName, request.getInputData().getIsGranted(), currentUser.getId(), ip);
+                userId, permissionName, request.getInputData().getIsGranted(),
+                currentUser.getId(), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 }

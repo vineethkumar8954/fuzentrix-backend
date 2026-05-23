@@ -11,7 +11,9 @@ import com.fuzentrix.backend.entity.UserProfile;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ConflictException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
+import com.fuzentrix.backend.repository.AdminAuditLogRepository;
 import com.fuzentrix.backend.repository.EnrollmentRepository;
+import com.fuzentrix.backend.repository.MediaAssetRepository;
 import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.repository.UserProfileRepository;
@@ -57,6 +59,8 @@ public class AdminUserService {
     private final RoleRepository roleRepository;
     private final UserSessionRepository userSessionRepository;
     private final EnrollmentRepository enrollmentRepository;
+    private final AdminAuditLogRepository adminAuditLogRepository;
+    private final MediaAssetRepository mediaAssetRepository;
     private final PasswordEncoder passwordEncoder;
     private final AdminAuditLogService auditLogService;
     private final OtpMailService otpMailService;
@@ -131,6 +135,10 @@ public class AdminUserService {
 
         validateRoleNameForCreate(req.getRoleName(), isSuperAdmin);
 
+        if (!req.isSendWelcomeEmail() && !isSuperAdmin) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can create users without sending a welcome email");
+        }
+
         Role role = loadRoleByName(req.getRoleName());
         String tempPassword = generateTempPassword();
 
@@ -159,9 +167,6 @@ public class AdminUserService {
                     .temporaryPassword(null)
                     .build();
         } else {
-            if (!isSuperAdmin) {
-                throw new AccessDeniedException("Only SUPER_ADMIN can create users without sending a welcome email");
-            }
             auditLogService.log(actorId, "USER_CREATED", "USER", user.getId().toString(),
                     Map.of("roleName", role.getName(), "emailSent", false), ipAddress);
             return AdminCreateUserResponse.builder()
@@ -226,6 +231,12 @@ public class AdminUserService {
         }
         if (userRepository.hasNonDeletedCourseAuthorship(userId)) {
             throw new ConflictException("User is author of one or more courses");
+        }
+        if (adminAuditLogRepository.existsByActorId(userId)) {
+            throw new ConflictException("User has admin audit history and cannot be deleted");
+        }
+        if (mediaAssetRepository.existsByUploadedByAndIsDeletedFalse(userId)) {
+            throw new ConflictException("User has uploaded media assets and cannot be deleted");
         }
 
         Map<String, Object> beforeData = Map.of(

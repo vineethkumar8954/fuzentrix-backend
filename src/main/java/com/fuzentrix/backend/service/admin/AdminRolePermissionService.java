@@ -146,7 +146,7 @@ public class AdminRolePermissionService {
 
     @Transactional
     public AdminUserPermissionsResponse setPermissionOverride(
-            UUID userId, String permissionName, Boolean isGranted, UUID actorId, String ipAddress) {
+            UUID userId, String permissionName, Boolean isGranted, UUID actorId, boolean isSuperAdmin, String ipAddress) {
 
         User target = userRepository.findByIdWithAuthorities(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -156,6 +156,9 @@ public class AdminRolePermissionService {
         }
         if (hasRole(target, SUPER_ADMIN_ROLE)) {
             throw new AccessDeniedException("SUPER_ADMIN permissions are managed by the role");
+        }
+        if (hasRole(target, "ADMIN") && !isSuperAdmin) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can override ADMIN permissions");
         }
 
         Permission permission = permissionRepository.findByName(permissionName)

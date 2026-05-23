@@ -22,12 +22,14 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -204,7 +206,7 @@ public class UserProfileService {
                 .email(profile.getUser().getEmail())
                 .role(resolvePrimaryRole(profile.getUser()))
                 .roles(resolveRoles(profile.getUser()))
-                .permissions(resolvePermissions(profile.getUser()))
+                .permissions(resolveEffectivePermissions(profile.getUser()))
                 .fullName(profile.getFullName())
                 .avatarUrl(getAvatarPresignedUrl(profile.getAvatarImgKey()))
                 .headline(profile.getHeadline())
@@ -242,6 +244,33 @@ public class UserProfileService {
         return filename.substring(filename.lastIndexOf("."));
     }
 
+    private List<String> resolveRoles(User user) {
+        return user.getRoles().stream()
+                .map(role -> role.getName())
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
+    private List<String> resolveEffectivePermissions(User user) {
+        Set<String> permissions = user.getRoles().stream()
+                .flatMap(role -> role.getPermissions().stream())
+                .map(permission -> permission.getName())
+                .collect(Collectors.toCollection(HashSet::new));
+
+        user.getUserPermissions().stream()
+                .sorted(Comparator.comparing(userPermission -> userPermission.getPermission().getName()))
+                .forEach(userPermission -> {
+                    String permissionName = userPermission.getPermission().getName();
+                    if (Boolean.TRUE.equals(userPermission.getIsGranted())) {
+                        permissions.add(permissionName);
+                    } else {
+                        permissions.remove(permissionName);
+                    }
+                });
+
+        return permissions.stream().sorted().collect(Collectors.toList());
+    }
+
     private String resolvePrimaryRole(User user) {
         if (user.getRoles().stream().anyMatch(role ->
                 "ADMIN".equals(role.getName()) || "SUPER_ADMIN".equals(role.getName()))) {
@@ -251,34 +280,6 @@ public class UserProfileService {
             return "educator";
         }
         return "student";
-    }
-
-    private List<String> resolveRoles(User user) {
-        return user.getRoles().stream()
-                .map(role -> role.getName())
-                .sorted()
-                .toList();
-    }
-
-    private List<String> resolvePermissions(User user) {
-        Set<String> permissions = new HashSet<>();
-
-        user.getRoles().forEach(role ->
-                role.getPermissions().forEach(permission ->
-                        permissions.add(permission.getName())));
-
-        user.getUserPermissions().forEach(userPermission -> {
-            String permissionName = userPermission.getPermission().getName();
-            if (Boolean.TRUE.equals(userPermission.getIsGranted())) {
-                permissions.add(permissionName);
-            } else {
-                permissions.remove(permissionName);
-            }
-        });
-
-        return permissions.stream()
-                .sorted()
-                .toList();
     }
 
     private String requireNonBlank(String value, String fieldLabel, int maxLength) {

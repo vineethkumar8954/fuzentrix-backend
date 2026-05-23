@@ -27,7 +27,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/enrollments/{enrollmentId}/progress")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize("hasAuthority('ENROLLMENT_MANAGE')")
 public class AdminProgressController {
 
     private final AdminProgressService progressService;

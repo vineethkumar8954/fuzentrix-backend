@@ -26,7 +26,6 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmailIgnoreCase(String email);
 
-    // Used by PermissionResolver.hasRole() — traverses User.roles collection
     boolean existsByIdAndRolesName(UUID userId, String roleName);
 
     /**

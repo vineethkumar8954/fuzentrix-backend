@@ -82,8 +82,8 @@ public class AdminRolePermissionService {
         }
 
         String normalizedRoleName = normalizeRoleName(roleName);
-        if (SUPER_ADMIN_ROLE.equals(normalizedRoleName) && !isSuperAdmin) {
-            throw new AccessDeniedException("Only SUPER_ADMIN can assign SUPER_ADMIN");
+        if (!isSuperAdmin && (SUPER_ADMIN_ROLE.equals(normalizedRoleName) || "ADMIN".equals(normalizedRoleName))) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can assign ADMIN or SUPER_ADMIN roles");
         }
 
         Role newRole = loadRoleByName(normalizedRoleName);

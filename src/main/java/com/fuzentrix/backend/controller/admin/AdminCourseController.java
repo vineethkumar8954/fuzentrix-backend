@@ -41,7 +41,7 @@ public class AdminCourseController {
     private final AdminPrincipalHelper principalHelper;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<Page<AdminCourseSummaryResponse>>> listCourses(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
@@ -58,7 +58,7 @@ public class AdminCourseController {
 
     // NOTE: /review-queue must be declared BEFORE /{courseId} to avoid path conflict
     @GetMapping("/{courseId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> getCourseDetail(
             @PathVariable UUID courseId) {
 
@@ -66,7 +66,7 @@ public class AdminCourseController {
     }
 
     @GetMapping("/{courseId}/review-history")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<Page<AdminReviewHistoryItemResponse>>> getReviewHistory(
             @PathVariable UUID courseId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -76,7 +76,7 @@ public class AdminCourseController {
     }
 
     @PatchMapping("/{courseId}/status")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> updateCourseStatus(
             @PathVariable UUID courseId,
             @RequestBody @Valid ApiRequest<AdminCourseStatusRequest> request,
@@ -89,7 +89,7 @@ public class AdminCourseController {
     }
 
     @DeleteMapping("/{courseId}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAuthority('COURSE_DELETE')")
     public ResponseEntity<ApiResult<Void>> deleteCourse(
             @PathVariable UUID courseId,
             @AuthenticationPrincipal CustomUserDetails currentUser,
@@ -102,7 +102,7 @@ public class AdminCourseController {
     }
 
     @PostMapping("/{courseId}/restore")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAuthority('COURSE_DELETE')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> restoreCourse(
             @PathVariable UUID courseId,
             @AuthenticationPrincipal CustomUserDetails currentUser,

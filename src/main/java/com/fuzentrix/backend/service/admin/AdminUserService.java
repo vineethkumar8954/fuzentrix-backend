@@ -288,8 +288,8 @@ public class AdminUserService {
 
     private void validateRoleNameForCreate(String roleName, boolean isSuperAdmin) {
         String normalizedRoleName = normalizeRoleName(roleName);
-        if (!isSuperAdmin && SUPER_ADMIN_ROLE.equals(normalizedRoleName)) {
-            throw new AccessDeniedException("Only SUPER_ADMIN can assign SUPER_ADMIN");
+        if (!isSuperAdmin && (SUPER_ADMIN_ROLE.equals(normalizedRoleName) || "ADMIN".equals(normalizedRoleName))) {
+            throw new AccessDeniedException("Only SUPER_ADMIN can create ADMIN or SUPER_ADMIN users");
         }
     }
 

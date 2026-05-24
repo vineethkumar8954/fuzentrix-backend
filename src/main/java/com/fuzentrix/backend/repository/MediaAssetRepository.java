@@ -27,8 +27,8 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, Long> {
     boolean existsByUploadedByAndIsDeletedFalse(UUID uploadedBy);
 
     // Used by TranscodeScheduler
-    boolean existsByUploadStatus(UploadStatus uploadStatus);
-    Optional<MediaAsset> findFirstByUploadStatusOrderByCreatedAtAsc(UploadStatus uploadStatus);
+    boolean existsByUploadStatusAndIsDeletedFalse(UploadStatus uploadStatus);
+    Optional<MediaAsset> findFirstByUploadStatusAndIsDeletedFalseOrderByCreatedAtAsc(UploadStatus uploadStatus);
 
     // Resets assets stuck in PROCESSING (crashed/never-started) back to UPLOADED.
     // Uses @Modifying query to bypass @Version check — safe here because stuck assets
@@ -38,6 +38,7 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, Long> {
         UPDATE MediaAsset m
         SET m.uploadStatus = :uploaded, m.transcodeStartedAt = null
         WHERE m.uploadStatus = :processing
+        AND m.isDeleted = false
         AND (m.transcodeStartedAt IS NULL OR m.transcodeStartedAt < :cutoff)
         """)
     int resetStuckProcessingAssets(

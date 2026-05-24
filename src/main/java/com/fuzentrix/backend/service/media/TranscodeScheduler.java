@@ -43,13 +43,13 @@ public class TranscodeScheduler {
         lockAtLeastFor = "PT29S"                           // prevents double-entry within one 30s poll window
     )
     public void poll() {
-        if (mediaAssetRepository.existsByUploadStatus(UploadStatus.PROCESSING)) {
+        if (mediaAssetRepository.existsByUploadStatusAndIsDeletedFalse(UploadStatus.PROCESSING)) {
             log.info("[TranscodeScheduler] Poll: transcode already in progress — skipping");
             return;
         }
 
         mediaAssetRepository
-                .findFirstByUploadStatusOrderByCreatedAtAsc(UploadStatus.UPLOADED)
+                .findFirstByUploadStatusAndIsDeletedFalseOrderByCreatedAtAsc(UploadStatus.UPLOADED)
                 .ifPresentOrElse(asset -> {
                     log.info("[TranscodeScheduler] Picked up asset for transcoding — publicId={} filename='{}' size={}B courseId={}",
                             asset.getPublicId(), asset.getOriginalFilename(),

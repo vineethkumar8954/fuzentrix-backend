@@ -47,7 +47,7 @@ public class MediaAsset {
     @Column(name = "duration_seconds")
     private Integer durationSeconds;
 
-    @Column(name = "upload_id")
+    @Column(name = "upload_id", columnDefinition = "TEXT")
     private String uploadId;
 
     @Enumerated(EnumType.STRING)

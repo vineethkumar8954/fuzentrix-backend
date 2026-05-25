@@ -11,6 +11,7 @@ import java.util.UUID;
 public class AdminItemReviewQueueResponse {
 
     private final Long itemId;
+    private final Long sectionId;
     private final String itemTitle;
     private final String itemType;
     private final UUID courseId;

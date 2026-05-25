@@ -200,15 +200,32 @@ public class AdminCourseService {
 
     private AdminCourseDetailResponse buildDetailResponse(Course course) {
         List<Object[]> outlineRows = courseRepository.findCourseOutline(course.getId());
+
+        Map<Long, List<AdminCourseDetailResponse.SectionItemOutline>> itemsBySection =
+                sectionItemRepository.findAllByCourseIdAndNotDeleted(course.getId())
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                si -> si.getSection().getId(),
+                                Collectors.mapping(si -> AdminCourseDetailResponse.SectionItemOutline.builder()
+                                        .itemId(si.getId())
+                                        .title(si.getTitle())
+                                        .type(si.getItemType().name())
+                                        .status(si.getStatus().name())
+                                        .sortOrder(si.getSortOrder())
+                                        .build(),
+                                        Collectors.toList())));
+
         List<AdminCourseDetailResponse.SectionOutline> sections = new ArrayList<>();
         for (Object[] row : outlineRows) {
+            Long sectionId = ((Number) row[0]).longValue();
             sections.add(AdminCourseDetailResponse.SectionOutline.builder()
-                    .sectionId(((Number) row[0]).longValue())
+                    .sectionId(sectionId)
                     .title((String) row[1])
                     .sortOrder(row[2] != null ? ((Number) row[2]).intValue() : 0)
                     .status((String) row[3])
                     .itemCount(row[4] != null ? ((Number) row[4]).longValue() : 0L)
                     .publishedItemCount(row[5] != null ? ((Number) row[5]).longValue() : 0L)
+                    .items(itemsBySection.getOrDefault(sectionId, List.of()))
                     .build());
         }
 

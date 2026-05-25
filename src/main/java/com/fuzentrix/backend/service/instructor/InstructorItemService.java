@@ -34,6 +34,7 @@ public class InstructorItemService {
     private final QuizRepository quizRepository;
     private final CodingTaskRepository codingTaskRepository;
     private final MediaAssetRepository mediaAssetRepository;
+    private final ReviewLogRepository reviewLogRepository;
     private final StudentProgressRepository progressRepository;
     private final CourseAuthorizationHelper authHelper;
     private final ResourceOwnershipValidator resourceValidator;
@@ -296,6 +297,10 @@ public class InstructorItemService {
                 content.put("s3Key", v.getS3Key());
                 content.put("durationSeconds", v.getDurationSeconds());
                 content.put("mediaAssetId", v.getMediaAssetId());
+                if (v.getMediaAssetId() != null) {
+                    mediaAssetRepository.findByIdAndIsDeletedFalse(v.getMediaAssetId())
+                            .ifPresent(ma -> content.put("mediaAssetPublicId", ma.getPublicId().toString()));
+                }
             });
             case RESOURCE -> resourceContentRepository.findByItemId(item.getId()).ifPresent(r -> {
                 content.put("fileUrl", r.getFileUrl());
@@ -311,7 +316,7 @@ public class InstructorItemService {
                 content.put("expectedOutput", t.getExpectedOutput());
             });
         }
-        return ItemDetailResponse.builder()
+        ItemDetailResponse response = ItemDetailResponse.builder()
                 .id(item.getId())
                 .title(item.getTitle())
                 .itemType(item.getItemType().name())
@@ -319,6 +324,13 @@ public class InstructorItemService {
                 .status(item.getStatus().name())
                 .content(content)
                 .build();
+
+        if (item.getStatus() == PublishStatus.NEEDS_REVISION) {
+            reviewLogRepository.findTopByItemIdOrderByCreatedAtDesc(item.getId())
+                    .ifPresent(log -> response.setRevisionNote(log.getFeedbackComments()));
+        }
+
+        return response;
     }
 
     private SectionItemResponse toSectionItemResponse(SectionItem item) {

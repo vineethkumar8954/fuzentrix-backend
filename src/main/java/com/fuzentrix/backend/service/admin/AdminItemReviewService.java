@@ -49,6 +49,7 @@ public class AdminItemReviewService {
                     UserProfile profile = author.getUserProfile();
                     return AdminItemReviewQueueResponse.builder()
                             .itemId(si.getId())
+                            .sectionId(si.getSection().getId())
                             .itemTitle(si.getTitle())
                             .itemType(si.getItemType().name())
                             .courseId(course.getId())

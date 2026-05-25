@@ -29,9 +29,12 @@ public class ItemDetailResponse {
     private String status;
 
     @Schema(description = "Type-specific content fields. " +
-            "VIDEO: {s3Key, durationSeconds}. " +
+            "VIDEO: {s3Key, durationSeconds, mediaAssetId, mediaAssetPublicId}. " +
             "RESOURCE: {fileUrl, resourceType}. " +
             "QUIZ: {passingScorePercentage, maxAttempts}. " +
             "CODING_TASK: {problemStatement, starterCode, expectedOutput}.")
     private Map<String, Object> content;
+
+    @Schema(description = "Admin's revision note. Only present when status is NEEDS_REVISION.")
+    private String revisionNote;
 }

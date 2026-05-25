@@ -40,5 +40,16 @@ public class AdminCourseDetailResponse {
         private final String status;
         private final long itemCount;
         private final long publishedItemCount;
+        private final List<SectionItemOutline> items;
+    }
+
+    @Getter
+    @Builder
+    public static class SectionItemOutline {
+        private final Long itemId;
+        private final String title;
+        private final String type;
+        private final String status;
+        private final Integer sortOrder;
     }
 }

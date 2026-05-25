@@ -113,4 +113,14 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
         ORDER BY si.updatedAt ASC
         """)
     Page<SectionItem> findAllByStatus(@Param("status") PublishStatus status, Pageable pageable);
+
+    @Query("""
+        SELECT si FROM SectionItem si
+        JOIN FETCH si.section s
+        WHERE s.course.id = :courseId
+          AND si.isDeleted = false
+          AND s.isDeleted = false
+        ORDER BY s.sortOrder ASC, si.sortOrder ASC
+        """)
+    List<SectionItem> findAllByCourseIdAndNotDeleted(@Param("courseId") UUID courseId);
 }

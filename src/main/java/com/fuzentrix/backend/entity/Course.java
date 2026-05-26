@@ -7,9 +7,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -41,8 +38,7 @@ public class Course extends BaseAuditEntity {
     private User author;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(columnDefinition = "publish_status")
+    @Column
     @Builder.Default
     private PublishStatus status = PublishStatus.DRAFT;
 
@@ -54,8 +50,7 @@ public class Course extends BaseAuditEntity {
     private String thumbnailImgKey;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "unlock_strategy", nullable = false, columnDefinition = "course_unlock_strategy")
+    @Column(name = "unlock_strategy", nullable = false)
     @Builder.Default
     private CourseUnlockStrategy unlockStrategy = CourseUnlockStrategy.SEQUENTIAL;
 

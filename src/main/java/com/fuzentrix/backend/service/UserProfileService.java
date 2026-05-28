@@ -204,6 +204,7 @@ public class UserProfileService {
         return ProfileResponse.builder()
                 .userId(profile.getUserId())
                 .email(profile.getUser().getEmail())
+                .role(resolvePrimaryRole(profile.getUser()))
                 .roles(resolveRoles(profile.getUser()))
                 .permissions(resolveEffectivePermissions(profile.getUser()))
                 .fullName(profile.getFullName())
@@ -268,6 +269,17 @@ public class UserProfileService {
                 });
 
         return permissions.stream().sorted().collect(Collectors.toList());
+    }
+
+    private String resolvePrimaryRole(User user) {
+        if (user.getRoles().stream().anyMatch(role ->
+                "ADMIN".equals(role.getName()) || "SUPER_ADMIN".equals(role.getName()))) {
+            return "admin";
+        }
+        if (user.getRoles().stream().anyMatch(role -> "INSTRUCTOR".equals(role.getName()))) {
+            return "educator";
+        }
+        return "student";
     }
 
     private String requireNonBlank(String value, String fieldLabel, int maxLength) {

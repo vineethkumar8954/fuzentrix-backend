@@ -17,7 +17,13 @@ public interface VideoContentRepository extends JpaRepository<VideoContent, Long
      * MediaAsset. Called by VideoProcessingHelper.markReady() after transcoding completes.
      * One asset can be linked to multiple VideoContent rows (same video reused across courses).
      */
-    @Modifying
+    boolean existsByMediaAssetIdAndItemIsDeletedFalse(Long mediaAssetId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE VideoContent v SET v.s3Key = :key WHERE v.mediaAssetId = :mediaAssetId")
     void updateS3KeyByMediaAssetId(@Param("mediaAssetId") Long mediaAssetId, @Param("key") String key);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE VideoContent v SET v.durationSeconds = :durationSeconds WHERE v.mediaAssetId = :mediaAssetId")
+    void updateDurationByMediaAssetId(@Param("mediaAssetId") Long mediaAssetId, @Param("durationSeconds") Integer durationSeconds);
 }

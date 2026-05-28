@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,4 +48,30 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
             AND s.isRevoked = false
             """)
     void revokeAllSessionsForUser(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT s FROM UserSession s
+            WHERE s.user.id = :userId
+              AND s.isRevoked = FALSE
+              AND s.expiresAt > :now
+            """)
+    List<UserSession> findActiveSessionsByUserId(
+            @Param("userId") UUID userId,
+            @Param("now") OffsetDateTime now);
+
+    @Modifying
+    @Query("""
+            UPDATE UserSession s SET s.isRevoked = TRUE
+            WHERE s.user.id = :userId
+              AND s.isRevoked = FALSE
+              AND s.expiresAt > :now
+            """)
+    int revokeAllActiveSessionsForUser(
+            @Param("userId") UUID userId,
+            @Param("now") OffsetDateTime now);
+
+    long countByUserIdAndIsRevokedFalseAndExpiresAtAfter(UUID userId, OffsetDateTime now);
+
+    // Admin view — all sessions including revoked, newest first
+    List<UserSession> findByUser_IdOrderByCreatedAtDesc(UUID userId);
 }

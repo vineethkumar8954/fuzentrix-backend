@@ -14,6 +14,7 @@ import com.fuzentrix.backend.repository.*;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
 import com.fuzentrix.backend.service.CourseContentGuard;
+import com.fuzentrix.backend.enums.ProgressStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,16 +34,16 @@ public class InstructorItemService {
     private final QuizRepository quizRepository;
     private final CodingTaskRepository codingTaskRepository;
     private final MediaAssetRepository mediaAssetRepository;
+    private final ReviewLogRepository reviewLogRepository;
+    private final StudentProgressRepository progressRepository;
     private final CourseAuthorizationHelper authHelper;
     private final ResourceOwnershipValidator resourceValidator;
     private final CourseContentGuard contentGuard;
 
     @Transactional
     public SectionItemResponse createItem(UUID courseId, Long sectionId, CreateItemRequest req, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
-        contentGuard.assertMutationAllowed(course);
-        contentGuard.assertSectionMutable(course, section);
 
         int sortOrder = itemRepository.findMaxSortOrderBySectionId(sectionId) + 1;
 
@@ -80,10 +81,9 @@ public class InstructorItemService {
 
     @Transactional
     public SectionItemResponse updateItem(UUID courseId, Long itemId, UpdateItemRequest req, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
-        contentGuard.assertMutationAllowed(course);
-        contentGuard.assertSectionMutable(course, item.getSection());
+        contentGuard.assertItemMutable(item);
 
         item.setTitle(req.getTitle());
         item.setUpdatedBy(userId);
@@ -96,10 +96,13 @@ public class InstructorItemService {
 
     @Transactional
     public void deleteItem(UUID courseId, Long itemId, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
-        contentGuard.assertMutationAllowed(course);
-        contentGuard.assertSectionMutable(course, item.getSection());
+        contentGuard.assertItemMutable(item);
+
+        if (progressRepository.existsCompletedByItemId(itemId, ProgressStatus.COMPLETED)) {
+            throw new BadRequestException("Cannot delete an item that students have completed.");
+        }
 
         item.setIsDeleted(true);
         item.setSortOrder(null);
@@ -110,14 +113,38 @@ public class InstructorItemService {
     }
 
     @Transactional
-    public List<SectionItemResponse> reorderItems(UUID courseId, Long sectionId, List<Long> itemIds, UUID userId) {
-        Course course = authHelper.loadAndAuthorize(courseId, userId);
-        resourceValidator.validateSection(sectionId, courseId);
-        contentGuard.assertMutationAllowed(course);
+    public SectionItemResponse updateItemStatus(UUID courseId, Long itemId, String action, UUID userId) {
+        authHelper.loadAndAuthorize(courseId, userId);
+        SectionItem item = resourceValidator.validateItem(itemId, courseId);
 
-        if (course.getStatus() == PublishStatus.PUBLISHED) {
-            throw new IllegalStateException("Cannot reorder items on a published course");
+        String upperAction = action.toUpperCase();
+        switch (upperAction) {
+            case "SUBMIT_FOR_REVIEW" -> {
+                if (item.getStatus() != PublishStatus.DRAFT && item.getStatus() != PublishStatus.NEEDS_REVISION) {
+                    throw new BadRequestException(
+                            "Cannot submit for review from status: " + item.getStatus() + ". Required: DRAFT or NEEDS_REVISION");
+                }
+                item.setStatus(PublishStatus.IN_REVIEW);
+            }
+            case "WITHDRAW" -> {
+                if (item.getStatus() != PublishStatus.IN_REVIEW) {
+                    throw new BadRequestException(
+                            "Cannot withdraw from status: " + item.getStatus() + ". Required: IN_REVIEW");
+                }
+                item.setStatus(PublishStatus.DRAFT);
+            }
+            default -> throw new BadRequestException(
+                    "Unknown action: " + action + ". Allowed: SUBMIT_FOR_REVIEW, WITHDRAW");
         }
+
+        item.setUpdatedBy(userId);
+        return toSectionItemResponse(itemRepository.save(item));
+    }
+
+    @Transactional
+    public List<SectionItemResponse> reorderItems(UUID courseId, Long sectionId, List<Long> itemIds, UUID userId) {
+        authHelper.loadAndAuthorize(courseId, userId);
+        resourceValidator.validateSection(sectionId, courseId);
 
         if (itemIds.size() != new HashSet<>(itemIds).size()) {
             throw new BadRequestException("Duplicate item IDs in reorder request");
@@ -203,12 +230,17 @@ public class InstructorItemService {
                     MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
                     VideoContent video = videoContentRepository.findByItemId(item.getId())
                             .orElseThrow(() -> new ResourceNotFoundException("Video content not found"));
+                    boolean videoReplaced = !asset.getId().equals(video.getMediaAssetId());
                     video.setMediaAssetId(asset.getId());
                     // Only set s3Key immediately if already transcoded; otherwise wait for markReady()
                     if (asset.getUploadStatus() == UploadStatus.READY) {
                         video.setS3Key(asset.getS3Key());
                     }
                     videoContentRepository.save(video);
+                    if (videoReplaced) {
+                        progressRepository.deleteAllByItemId(item.getId());
+                        log.info("Video replaced for item id={} — cleared student progress", item.getId());
+                    }
                     log.info("Re-linked video item id={} to mediaAsset publicId={} status={}",
                             item.getId(), asset.getPublicId(), asset.getUploadStatus());
                 }
@@ -265,6 +297,10 @@ public class InstructorItemService {
                 content.put("s3Key", v.getS3Key());
                 content.put("durationSeconds", v.getDurationSeconds());
                 content.put("mediaAssetId", v.getMediaAssetId());
+                if (v.getMediaAssetId() != null) {
+                    mediaAssetRepository.findByIdAndIsDeletedFalse(v.getMediaAssetId())
+                            .ifPresent(ma -> content.put("mediaAssetPublicId", ma.getPublicId().toString()));
+                }
             });
             case RESOURCE -> resourceContentRepository.findByItemId(item.getId()).ifPresent(r -> {
                 content.put("fileUrl", r.getFileUrl());
@@ -280,7 +316,7 @@ public class InstructorItemService {
                 content.put("expectedOutput", t.getExpectedOutput());
             });
         }
-        return ItemDetailResponse.builder()
+        ItemDetailResponse response = ItemDetailResponse.builder()
                 .id(item.getId())
                 .title(item.getTitle())
                 .itemType(item.getItemType().name())
@@ -288,6 +324,13 @@ public class InstructorItemService {
                 .status(item.getStatus().name())
                 .content(content)
                 .build();
+
+        if (item.getStatus() == PublishStatus.NEEDS_REVISION) {
+            reviewLogRepository.findTopByItemIdOrderByCreatedAtDesc(item.getId())
+                    .ifPresent(log -> response.setRevisionNote(log.getFeedbackComments()));
+        }
+
+        return response;
     }
 
     private SectionItemResponse toSectionItemResponse(SectionItem item) {

@@ -34,11 +34,8 @@ public class PermissionResolver {
         return rolePermissionRepository.existsByUserIdAndPermissionName(userId, permissionName);
     }
 
-    /**
-     * Checks if a user has a specific role by name.
-     * Used by CourseAuthorizationHelper to allow admins to bypass the owner check.
-     */
     public boolean hasRole(UUID userId, String roleName) {
         return userRepository.existsByIdAndRolesName(userId, roleName);
     }
+
 }

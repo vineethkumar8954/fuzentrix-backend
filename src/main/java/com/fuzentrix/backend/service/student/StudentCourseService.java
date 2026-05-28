@@ -63,7 +63,7 @@ public class StudentCourseService {
     // ---------------------------------------------------------------
     // GET /api/v1/student/courses/{courseId}
     // ---------------------------------------------------------------
-    @Transactional(readOnly = true)
+    @Transactional
     public CourseOutlineResponse getCourseOutline(UUID courseId, UUID userId) {
         Course course = courseRepository.findByIdAndIsDeletedFalse(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
@@ -90,8 +90,28 @@ public class StudentCourseService {
                 .filter(si -> si.getItemType() != ItemType.CODING_TASK)
                 .count();
 
-        int completionPercentage = progressRecalcService.computePercentage(
-                enrollment.getCompletedItemsCount(), total);
+        // Lazy recalculation — recount from published items only, excluding orphaned progress rows
+        long freshCompleted = allItems.stream()
+                .filter(si -> si.getItemType() != ItemType.CODING_TASK)
+                .filter(si -> {
+                    StudentProgress sp = progressMap.get(si.getId());
+                    return sp != null && sp.getStatus() == ProgressStatus.COMPLETED;
+                })
+                .count();
+        int freshPct = progressRecalcService.computePercentage((int) freshCompleted, total);
+        if ((int) freshCompleted != enrollment.getCompletedItemsCount()
+                || freshPct != enrollment.getCompletionPercentage()) {
+            enrollment.setCompletedItemsCount((int) freshCompleted);
+            enrollment.setCompletionPercentage(freshPct);
+            enrollment.setProgressRecalculatedAt(java.time.OffsetDateTime.now());
+            if (freshPct == 100 && enrollment.getCompletedAt() == null) {
+                enrollment.setCompletedAt(java.time.OffsetDateTime.now());
+                enrollment.setStatus(EnrollmentStatus.COMPLETED);
+            }
+            enrollmentRepository.save(enrollment);
+        }
+
+        int completionPercentage = freshPct;
 
         Map<Long, Boolean> unlockedMap = buildUnlockMap(enrollment, allItems, progressMap);
 
@@ -171,8 +191,9 @@ public class StudentCourseService {
             return unlocked;
         }
 
-        // SEQUENTIAL: first non-coding-task item always unlocked; each subsequent requires previous COMPLETED
-        // CODING_TASK items are transparent — they don't block the next item and don't require completion
+        // SEQUENTIAL: first non-coding-task item always unlocked; each subsequent requires previous COMPLETED.
+        // CODING_TASK items are transparent — they don't block the next item and don't require completion.
+        // Items the student already completed are always unlocked regardless of new items inserted before them.
         boolean prevCompleted = true;
         for (int i = 0; i < orderedItems.size(); i++) {
             SectionItem item = orderedItems.get(i);
@@ -180,13 +201,15 @@ public class StudentCourseService {
                 unlocked.put(item.getId(), true);
                 continue;
             }
+            StudentProgress progress = progressMap.get(item.getId());
+            if (progress != null && progress.getStatus() == ProgressStatus.COMPLETED) {
+                unlocked.put(item.getId(), true);
+                prevCompleted = true;
+                continue;
+            }
             boolean isUnlocked = (i == 0) || prevCompleted;
             unlocked.put(item.getId(), isUnlocked);
-
-            StudentProgress progress = progressMap.get(item.getId());
-            prevCompleted = isUnlocked
-                    && progress != null
-                    && progress.getStatus() == ProgressStatus.COMPLETED;
+            prevCompleted = isUnlocked && progress != null && progress.getStatus() == ProgressStatus.COMPLETED;
         }
         return unlocked;
     }

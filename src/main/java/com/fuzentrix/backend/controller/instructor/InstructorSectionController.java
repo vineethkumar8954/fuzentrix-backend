@@ -30,7 +30,7 @@ public class InstructorSectionController {
 
     private final InstructorSectionService sectionService;
 
-    @Operation(summary = "Create a section", description = "Creates a new section in DRAFT status. Blocked if course is IN_REVIEW.")
+    @Operation(summary = "Create a section", description = "Creates a new section in DRAFT status.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Section created"),
         @ApiResponse(responseCode = "400", description = "Validation error"),
@@ -65,7 +65,7 @@ public class InstructorSectionController {
         return ResponseEntity.ok(ApiResult.ok(data));
     }
 
-    @Operation(summary = "Update a section", description = "Updates section title and description. Blocked if course is IN_REVIEW or section is PUBLISHED on a PUBLISHED course.")
+    @Operation(summary = "Update a section", description = "Updates section title and description. Blocked if section is PUBLISHED on a PUBLISHED course.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Section updated"),
         @ApiResponse(responseCode = "400", description = "Validation error"),
@@ -85,7 +85,7 @@ public class InstructorSectionController {
                 .requestToken(request.getRequestToken()).build());
     }
 
-    @Operation(summary = "Delete a section", description = "Soft-deletes a section and all its items. Blocked if course is IN_REVIEW or section is PUBLISHED.")
+    @Operation(summary = "Delete a section", description = "Soft-deletes a section and all its items. Blocked if section is PUBLISHED on a PUBLISHED course.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Section deleted"),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
@@ -105,7 +105,7 @@ public class InstructorSectionController {
 
     @Operation(summary = "Reorder sections",
             description = "Reassigns sort order based on the provided ordered list of section IDs. " +
-                          "Must include ALL and ONLY non-deleted section IDs. Blocked on PUBLISHED or IN_REVIEW courses.")
+                          "Must include ALL and ONLY non-deleted section IDs. Blocked on PUBLISHED courses.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Sections reordered"),
         @ApiResponse(responseCode = "400", description = "Duplicate IDs or missing/extra sections"),

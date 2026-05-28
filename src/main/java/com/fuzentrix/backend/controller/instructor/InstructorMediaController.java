@@ -13,6 +13,7 @@ import com.fuzentrix.backend.dto.response.MediaUploadAcceptedResponse;
 import com.fuzentrix.backend.dto.response.QuizImageUploadResponse;
 import com.fuzentrix.backend.entity.MediaAsset;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
+import com.fuzentrix.backend.repository.VideoContentRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.ResourceOwnershipValidator;
@@ -55,6 +56,7 @@ import java.util.UUID;
 public class InstructorMediaController {
 
     private final MediaAssetRepository mediaAssetRepository;
+    private final VideoContentRepository videoContentRepository;
     private final MediaUploadService mediaUploadService;
     private final MultipartUploadService multipartUploadService;
     private final StreamTokenService streamTokenService;
@@ -133,9 +135,10 @@ public class InstructorMediaController {
         return ResponseEntity.ok(ApiResult.ok(mapToResponse(asset)));
     }
 
-    @Operation(summary = "Delete a media asset", description = "Soft-deletes a media asset. Cannot be undone.")
+    @Operation(summary = "Delete a media asset", description = "Soft-deletes a media asset. Blocked if the asset is linked to an active course item.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Media asset deleted"),
+        @ApiResponse(responseCode = "400", description = "Asset is linked to an active item"),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions"),
         @ApiResponse(responseCode = "404", description = "Media asset not found")
     })
@@ -147,6 +150,9 @@ public class InstructorMediaController {
             @PathVariable UUID publicId) {
         authHelper.loadAndAuthorize(courseId, currentUser.getId());
         MediaAsset asset = resourceValidator.validateMedia(publicId, courseId);
+        if (videoContentRepository.existsByMediaAssetIdAndItemIsDeletedFalse(asset.getId())) {
+            throw new BadRequestException("Cannot delete a media asset that is linked to an active course item");
+        }
         asset.setIsDeleted(true);
         asset.setDeletedAt(OffsetDateTime.now());
         asset.setDeletedBy(currentUser.getId());

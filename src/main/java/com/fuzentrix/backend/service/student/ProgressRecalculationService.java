@@ -89,6 +89,11 @@ public class ProgressRecalculationService {
             return true;
         }
 
+        // CODING_TASK items are always accessible — transparent to the unlock sequence.
+        if (targetItem.getItemType() == ItemType.CODING_TASK) {
+            return true;
+        }
+
         List<SectionItem> orderedItems = itemRepository.findPublishedItemsForCourse(courseId, PublishStatus.PUBLISHED);
         if (orderedItems.isEmpty()) return false;
 
@@ -97,10 +102,12 @@ public class ProgressRecalculationService {
         Map<Long, ProgressStatus> progressMap = progressRepository
                 .findAllByEnrollmentId(enrollment.getId())
                 .stream()
-                .collect(Collectors.toMap(
-                        sp -> sp.getItem().getId(),
-                        StudentProgress::getStatus
-                ));
+                .collect(Collectors.toMap(sp -> sp.getItem().getId(), StudentProgress::getStatus));
+
+        // Already completed → always accessible regardless of new items inserted before it.
+        if (progressMap.getOrDefault(targetItem.getId(), ProgressStatus.NOT_STARTED) == ProgressStatus.COMPLETED) {
+            return true;
+        }
 
         int targetIdx = -1;
         for (int i = 0; i < orderedItems.size(); i++) {
@@ -111,14 +118,15 @@ public class ProgressRecalculationService {
         }
         if (targetIdx < 0) return false;
 
-        for (int i = 0; i < targetIdx; i++) {
+        // SEQUENTIAL: item is unlocked when its immediate non-CODING_TASK predecessor is completed.
+        // This matches buildUnlockMap and ensures items inserted mid-sequence unlock correctly
+        // without retroactively locking subsequent items the student already completed.
+        for (int i = targetIdx - 1; i >= 0; i--) {
             SectionItem prev = orderedItems.get(i);
             if (prev.getItemType() == ItemType.CODING_TASK) continue;
-            ProgressStatus status = progressMap.getOrDefault(prev.getId(), ProgressStatus.NOT_STARTED);
-            if (status != ProgressStatus.COMPLETED) {
-                return false;
-            }
+            return progressMap.getOrDefault(prev.getId(), ProgressStatus.NOT_STARTED) == ProgressStatus.COMPLETED;
         }
+        // No non-CODING_TASK predecessor → effectively the first item → unlocked.
         return true;
     }
 

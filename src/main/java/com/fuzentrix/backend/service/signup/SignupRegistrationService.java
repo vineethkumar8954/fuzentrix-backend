@@ -8,6 +8,7 @@ import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.service.PublicUserIdService;
 import com.fuzentrix.backend.service.UserProfileService;
 import com.fuzentrix.backend.util.LogMaskingUtil;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +31,7 @@ public class SignupRegistrationService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserProfileService userProfileService;
+    private final PublicUserIdService publicUserIdService;
 
     @Transactional
     public void completeSignup(CompleteSignupRequest request) {
@@ -44,9 +48,11 @@ public class SignupRegistrationService {
         Role studentRole = roleRepository.findByName("STUDENT")
                 .orElseThrow(() -> new UnauthorizedException("Default STUDENT role not found"));
 
+        OffsetDateTime registeredAt = OffsetDateTime.now();
         User user = User.builder()
                 .email(verifiedSignupState.email())
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .publicUserId(publicUserIdService.generateUniquePublicUserId(registeredAt))
                 .isActive(true)
                 .build();
         user.getRoles().add(studentRole);

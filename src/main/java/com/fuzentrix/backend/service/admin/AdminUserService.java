@@ -18,6 +18,7 @@ import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserSessionRepository;
+import com.fuzentrix.backend.service.PublicUserIdService;
 import com.fuzentrix.backend.service.mail.OtpMailService;
 import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +53,7 @@ public class AdminUserService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("createdAt", "email", "isActive");
     private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+    private static final String PUBLIC_USER_ID_PATTERN = "^FZ\\d{4}[A-Z0-9]{4}$";
     private static final String TEMP_PASSWORD_CHARS =
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -64,6 +67,7 @@ public class AdminUserService {
     private final PasswordEncoder passwordEncoder;
     private final AdminAuditLogService auditLogService;
     private final OtpMailService otpMailService;
+    private final PublicUserIdService publicUserIdService;
 
     @Transactional(readOnly = true)
     public Page<AdminUserSummaryResponse> listUsers(
@@ -82,6 +86,7 @@ public class AdminUserService {
             UserProfile profile = u.getUserProfile();
             return AdminUserSummaryResponse.builder()
                     .userId(u.getId())
+                    .publicUserId(u.getPublicUserId())
                     .email(u.getEmail())
                     .fullName(profile != null ? profile.getFullName() : null)
                     .mobileNumber(profile != null ? profile.getMobileNumber() : null)
@@ -108,11 +113,16 @@ public class AdminUserService {
         }
 
         String trimmed = identity.trim();
-        List<User> matches = trimmed.contains("@")
-                ? userRepository.findAllByExactEmailWithProfileAndRoles(
-                        IdentityNormalizationUtil.normalizeEmail(trimmed))
-                : userRepository.findAllByExactMobileWithProfileAndRoles(
-                        IdentityNormalizationUtil.normalizeIndianMobile(trimmed));
+        List<User> matches;
+        if (isPublicUserId(trimmed)) {
+            matches = userRepository.findAllByExactPublicUserIdWithProfileAndRoles(normalizePublicUserId(trimmed));
+        } else if (trimmed.contains("@")) {
+            matches = userRepository.findAllByExactEmailWithProfileAndRoles(
+                    IdentityNormalizationUtil.normalizeEmail(trimmed));
+        } else {
+            matches = userRepository.findAllByExactMobileWithProfileAndRoles(
+                    IdentityNormalizationUtil.normalizeIndianMobile(trimmed));
+        }
 
         if (matches.isEmpty()) {
             throw new ResourceNotFoundException("User not found");
@@ -145,6 +155,7 @@ public class AdminUserService {
         User user = User.builder()
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(tempPassword))
+                .publicUserId(publicUserIdService.generateUniquePublicUserId(OffsetDateTime.now()))
                 .isActive(true)
                 .build();
         user.getRoles().add(role);
@@ -279,6 +290,7 @@ public class AdminUserService {
 
         return AdminUserDetailResponse.builder()
                 .userId(user.getId())
+                .publicUserId(user.getPublicUserId())
                 .email(user.getEmail())
                 .isActive(user.getIsActive())
                 .createdAt(user.getCreatedAt())
@@ -325,6 +337,7 @@ public class AdminUserService {
                 Join<Object, Object> profile = root.join("userProfile", JoinType.LEFT);
                 String pattern = "%" + search.trim().toLowerCase() + "%";
                 predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("publicUserId")), pattern),
                         cb.like(cb.lower(root.get("email")), pattern),
                         cb.like(cb.lower(profile.get("fullName")), pattern),
                         cb.like(profile.get("mobileNumber"), "%" + search.trim() + "%")
@@ -343,6 +356,14 @@ public class AdminUserService {
             if (query != null) query.distinct(true);
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    private boolean isPublicUserId(String identity) {
+        return normalizePublicUserId(identity).matches(PUBLIC_USER_ID_PATTERN);
+    }
+
+    private String normalizePublicUserId(String identity) {
+        return identity.trim().toUpperCase(Locale.ROOT);
     }
 
     private String generateTempPassword() {

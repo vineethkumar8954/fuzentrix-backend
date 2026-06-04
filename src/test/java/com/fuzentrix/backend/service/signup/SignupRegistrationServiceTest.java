@@ -7,6 +7,7 @@ import com.fuzentrix.backend.exception.ConflictException;
 import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserProfileRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.service.PublicUserIdService;
 import com.fuzentrix.backend.service.UserProfileService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +50,9 @@ class SignupRegistrationServiceTest {
     @Mock
     private UserProfileService userProfileService;
 
+    @Mock
+    private PublicUserIdService publicUserIdService;
+
     @InjectMocks
     private SignupRegistrationService signupRegistrationService;
 
@@ -80,6 +84,7 @@ class SignupRegistrationServiceTest {
         when(userProfileRepository.existsByMobileNumber("+919876543210")).thenReturn(false);
         when(roleRepository.findByName("STUDENT")).thenReturn(Optional.of(studentRole));
         when(passwordEncoder.encode("SecurePass1!")).thenReturn("encoded-password");
+        when(publicUserIdService.generateUniquePublicUserId(any(OffsetDateTime.class))).thenReturn("FZ2606AP24");
 
         signupRegistrationService.completeSignup(request);
 
@@ -87,6 +92,7 @@ class SignupRegistrationServiceTest {
         verify(userRepository).save(userCaptor.capture());
         assertEquals("student@example.com", userCaptor.getValue().getEmail());
         assertEquals("encoded-password", userCaptor.getValue().getPasswordHash());
+        assertEquals("FZ2606AP24", userCaptor.getValue().getPublicUserId());
         verify(userProfileService).createProfile(any(User.class), eq(request), eq("+919876543210"));
         verify(signupOtpService).deleteVerifiedSignup("token-123");
     }

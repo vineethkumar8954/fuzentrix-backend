@@ -203,6 +203,7 @@ public class UserProfileService {
     private ProfileResponse buildProfileResponse(UserProfile profile) {
         return ProfileResponse.builder()
                 .userId(profile.getUserId())
+                .publicUserId(profile.getUser().getPublicUserId())
                 .email(profile.getUser().getEmail())
                 .role(resolvePrimaryRole(profile.getUser()))
                 .roles(resolveRoles(profile.getUser()))

@@ -45,6 +45,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final UserProfileService userProfileService;
     private final UserProfileRepository userProfileRepository;
+    private final PublicUserIdService publicUserIdService;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
@@ -107,6 +108,7 @@ public class AuthService {
         User user = User.builder()
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .publicUserId(publicUserIdService.generateUniquePublicUserId(OffsetDateTime.now()))
                 .isActive(true)
                 .build();
 

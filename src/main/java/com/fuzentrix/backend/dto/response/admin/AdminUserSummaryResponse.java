@@ -12,6 +12,7 @@ import java.util.UUID;
 public class AdminUserSummaryResponse {
 
     private final UUID userId;
+    private final String publicUserId;
     private final String email;
     private final String fullName;
     private final String mobileNumber;

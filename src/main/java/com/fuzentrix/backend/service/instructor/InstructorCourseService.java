@@ -98,6 +98,7 @@ public class InstructorCourseService {
                 .title(course.getTitle())
                 .description(course.getDescription())
                 .status(course.getStatus().name())
+                .unlockStrategy(course.getUnlockStrategy())
                 .thumbnailImgKey(course.getThumbnailImgKey())
                 .createdAt(course.getCreatedAt())
                 .sections(sections)

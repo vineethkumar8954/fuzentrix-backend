@@ -1,5 +1,6 @@
 package com.fuzentrix.backend.dto.response;
 
+import com.fuzentrix.backend.enums.CourseUnlockStrategy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Getter;
@@ -26,6 +27,9 @@ public class CourseDetailResponse {
 
     @Schema(description = "Current publish status", example = "DRAFT")
     private String status;
+
+    @Schema(description = "How course content is unlocked for students", example = "SEQUENTIAL")
+    private CourseUnlockStrategy unlockStrategy;
 
     @Schema(description = "S3 key of the course thumbnail image")
     private String thumbnailImgKey;

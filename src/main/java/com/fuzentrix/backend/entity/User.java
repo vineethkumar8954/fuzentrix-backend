@@ -55,7 +55,7 @@ public class User {
     private String passwordHash;
 
     @Size(max = 10)
-    @Column(name = "public_user_id", unique = true, length = 10)
+    @Column(name = "public_user_id", unique = true, length = 10, nullable = false)
     private String publicUserId;
 
     @Builder.Default

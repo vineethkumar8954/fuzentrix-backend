@@ -19,11 +19,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class SignupRegistrationService {
+
+    private static final int MAX_PUBLIC_USER_ID_COLLISION_RETRY = 3;
 
     private final SignupOtpService signupOtpService;
     private final UserRepository userRepository;
@@ -57,11 +60,20 @@ public class SignupRegistrationService {
                 .build();
         user.getRoles().add(studentRole);
 
-        try {
-            userRepository.save(user);
-            userProfileService.createProfile(user, request, verifiedSignupState.mobileNumber());
-        } catch (DataIntegrityViolationException ex) {
-            throw new ConflictException("Email or mobile number is already registered", ex);
+        int retryCount = 0;
+        while (true) {
+            try {
+                userRepository.save(user);
+                userProfileService.createProfile(user, request, verifiedSignupState.mobileNumber());
+                break;
+            } catch (DataIntegrityViolationException ex) {
+                if (isPublicUserIdCollision(ex) && retryCount < MAX_PUBLIC_USER_ID_COLLISION_RETRY) {
+                    retryCount++;
+                    user.setPublicUserId(publicUserIdService.generateUniquePublicUserId(registeredAt));
+                    continue;
+                }
+                throw new ConflictException("Email or mobile number is already registered", ex);
+            }
         }
 
         signupOtpService.deleteVerifiedSignup(verificationToken);
@@ -70,5 +82,12 @@ public class SignupRegistrationService {
                 LogMaskingUtil.maskEmail(verifiedSignupState.email()),
                 LogMaskingUtil.maskMobile(verifiedSignupState.mobileNumber())
         );
+    }
+
+    private boolean isPublicUserIdCollision(DataIntegrityViolationException ex) {
+        String message = ex.getMostSpecificCause() != null
+                ? ex.getMostSpecificCause().getMessage()
+                : null;
+        return message != null && message.toLowerCase(Locale.ROOT).contains("public_user_id");
     }
 }

@@ -71,15 +71,11 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     List<User> findAllByExactMobileWithProfileAndRoles(@Param("mobileNumber") String mobileNumber);
 
     @Query("""
-            SELECT DISTINCT u FROM User u
-            LEFT JOIN FETCH u.roles r
-            LEFT JOIN FETCH r.permissions
-            LEFT JOIN FETCH u.userPermissions up
-            LEFT JOIN FETCH up.permission
+            SELECT u FROM User u
             LEFT JOIN FETCH u.userProfile profile
-            WHERE UPPER(u.publicUserId) = UPPER(:publicUserId)
+            WHERE u.publicUserId = :publicUserId
             """)
-    List<User> findAllByExactPublicUserIdWithProfileAndRoles(@Param("publicUserId") String publicUserId);
+    Optional<User> findByPublicUserIdWithProfile(@Param("publicUserId") String publicUserId);
 
     @Query("""
             SELECT DISTINCT u FROM User u

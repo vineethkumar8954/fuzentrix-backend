@@ -5,8 +5,8 @@ import com.fuzentrix.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.security.SecureRandom;
 import java.time.OffsetDateTime;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @RequiredArgsConstructor
@@ -18,7 +18,6 @@ public class PublicUserIdService {
     private static final int MAX_GENERATION_ATTEMPTS = 10;
 
     private final UserRepository userRepository;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     public String generateUniquePublicUserId(OffsetDateTime registeredAt) {
         for (int attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
@@ -40,7 +39,7 @@ public class PublicUserIdService {
     private String randomSuffix() {
         StringBuilder suffix = new StringBuilder(RANDOM_SUFFIX_LENGTH);
         for (int i = 0; i < RANDOM_SUFFIX_LENGTH; i++) {
-            suffix.append(RANDOM_CHARS.charAt(secureRandom.nextInt(RANDOM_CHARS.length())));
+            suffix.append(RANDOM_CHARS.charAt(ThreadLocalRandom.current().nextInt(RANDOM_CHARS.length())));
         }
         return suffix.toString();
     }

@@ -113,10 +113,16 @@ public class AdminUserService {
         }
 
         String trimmed = identity.trim();
-        List<User> matches;
         if (isPublicUserId(trimmed)) {
-            matches = userRepository.findAllByExactPublicUserIdWithProfileAndRoles(normalizePublicUserId(trimmed));
-        } else if (trimmed.contains("@")) {
+            User user = userRepository.findByPublicUserIdWithProfile(normalizePublicUserId(trimmed))
+                    .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+            user.getRoles().size();
+            user.getUserPermissions().size();
+            return buildDetailResponse(user);
+        }
+
+        List<User> matches;
+        if (trimmed.contains("@")) {
             matches = userRepository.findAllByExactEmailWithProfileAndRoles(
                     IdentityNormalizationUtil.normalizeEmail(trimmed));
         } else {

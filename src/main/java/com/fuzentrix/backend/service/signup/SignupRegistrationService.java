@@ -35,8 +35,8 @@ public class SignupRegistrationService {
     private final PasswordEncoder passwordEncoder;
     private final UserProfileService userProfileService;
     private final PublicUserIdService publicUserIdService;
+    private final SignupRegistrationHelper signupRegistrationHelper;
 
-    @Transactional
     public void completeSignup(CompleteSignupRequest request) {
         String verificationToken = request.getVerificationToken().trim();
         VerifiedSignupState verifiedSignupState = signupOtpService.getVerifiedSignup(verificationToken);
@@ -63,8 +63,7 @@ public class SignupRegistrationService {
         int retryCount = 0;
         while (true) {
             try {
-                userRepository.save(user);
-                userProfileService.createProfile(user, request, verifiedSignupState.mobileNumber());
+                signupRegistrationHelper.registerUserWithProfile(user, request, verifiedSignupState.mobileNumber());
                 break;
             } catch (DataIntegrityViolationException ex) {
                 if (isPublicUserIdCollision(ex) && retryCount < MAX_PUBLIC_USER_ID_COLLISION_RETRY) {

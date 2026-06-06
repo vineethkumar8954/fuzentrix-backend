@@ -53,6 +53,9 @@ class SignupRegistrationServiceTest {
     @Mock
     private PublicUserIdService publicUserIdService;
 
+    @Mock
+    private SignupRegistrationHelper signupRegistrationHelper;
+
     @InjectMocks
     private SignupRegistrationService signupRegistrationService;
 
@@ -89,11 +92,10 @@ class SignupRegistrationServiceTest {
         signupRegistrationService.completeSignup(request);
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(userCaptor.capture());
+        verify(signupRegistrationHelper).registerUserWithProfile(userCaptor.capture(), eq(request), eq("+919876543210"));
         assertEquals("student@example.com", userCaptor.getValue().getEmail());
         assertEquals("encoded-password", userCaptor.getValue().getPasswordHash());
         assertEquals("FZ2606AP24", userCaptor.getValue().getPublicUserId());
-        verify(userProfileService).createProfile(any(User.class), eq(request), eq("+919876543210"));
         verify(signupOtpService).deleteVerifiedSignup("token-123");
     }
 
@@ -123,7 +125,7 @@ class SignupRegistrationServiceTest {
         when(userProfileRepository.existsByMobileNumber("+919876543210")).thenReturn(true);
 
         assertThrows(ConflictException.class, () -> signupRegistrationService.completeSignup(request));
-        verify(userRepository, never()).save(any());
+        verify(signupRegistrationHelper, never()).registerUserWithProfile(any(), any(), any());
         verify(signupOtpService, never()).deleteVerifiedSignup(any());
     }
 }

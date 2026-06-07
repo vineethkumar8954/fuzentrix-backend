@@ -26,6 +26,8 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmailIgnoreCase(String email);
 
+    boolean existsByPublicUserId(String publicUserId);
+
     boolean existsByIdAndRolesName(UUID userId, String roleName);
 
     /**
@@ -67,6 +69,13 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             WHERE profile.mobileNumber = :mobileNumber
             """)
     List<User> findAllByExactMobileWithProfileAndRoles(@Param("mobileNumber") String mobileNumber);
+
+    @Query("""
+            SELECT u FROM User u
+            LEFT JOIN FETCH u.userProfile profile
+            WHERE u.publicUserId = :publicUserId
+            """)
+    Optional<User> findByPublicUserIdWithProfile(@Param("publicUserId") String publicUserId);
 
     @Query("""
             SELECT DISTINCT u FROM User u

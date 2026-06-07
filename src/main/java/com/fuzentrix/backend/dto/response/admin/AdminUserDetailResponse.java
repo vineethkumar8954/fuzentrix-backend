@@ -12,6 +12,7 @@ import java.util.UUID;
 public class AdminUserDetailResponse {
 
     private final UUID userId;
+    private final String publicUserId;
     private final String email;
     private final Boolean isActive;
     private final OffsetDateTime createdAt;

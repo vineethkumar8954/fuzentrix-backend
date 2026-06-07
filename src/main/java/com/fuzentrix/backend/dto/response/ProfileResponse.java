@@ -14,6 +14,7 @@ import java.util.UUID;
 public class ProfileResponse {
 
     private UUID userId;
+    private String publicUserId;
     private String email;
     private String role;
     private List<String> roles;

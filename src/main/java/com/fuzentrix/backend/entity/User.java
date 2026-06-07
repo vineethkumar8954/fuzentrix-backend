@@ -54,6 +54,10 @@ public class User {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
+    @Size(max = 10)
+    @Column(name = "public_user_id", unique = true, length = 10, nullable = false)
+    private String publicUserId;
+
     @Builder.Default
     @Column(name = "is_active")
     private Boolean isActive = true;

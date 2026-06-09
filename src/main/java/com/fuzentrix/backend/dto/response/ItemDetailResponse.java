@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.OffsetDateTime;
 import java.util.Map;
 
 @Getter
@@ -37,4 +38,10 @@ public class ItemDetailResponse {
 
     @Schema(description = "Admin's revision note. Only present when status is NEEDS_REVISION.")
     private String revisionNote;
+
+    @Schema(description = "Release track", example = "DIRECT")
+    private String contentReleaseTrack;
+
+    @Schema(description = "Planned release date. Null means immediately on publish.")
+    private OffsetDateTime availableAt;
 }

@@ -1,0 +1,3 @@
+ALTER TABLE section_items
+    ADD COLUMN IF NOT EXISTS content_release_track TEXT NOT NULL DEFAULT 'DIRECT',
+    ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ;

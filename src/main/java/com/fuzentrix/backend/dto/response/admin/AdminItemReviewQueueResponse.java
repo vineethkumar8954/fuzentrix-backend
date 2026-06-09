@@ -20,4 +20,6 @@ public class AdminItemReviewQueueResponse {
     private final String authorEmail;
     private final String authorFullName;
     private final OffsetDateTime updatedAt;
+    private final String contentReleaseTrack;
+    private final OffsetDateTime availableAt;
 }

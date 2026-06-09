@@ -1,6 +1,7 @@
 package com.fuzentrix.backend.controller.admin;
 
 import com.fuzentrix.backend.dto.request.admin.AdminItemStatusRequest;
+import com.fuzentrix.backend.dto.request.admin.AdminScheduleRequest;
 import com.fuzentrix.backend.dto.response.admin.AdminItemReviewQueueResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminReviewHistoryItemResponse;
 import com.fuzentrix.backend.dto.common.ApiRequest;
@@ -67,5 +68,16 @@ public class AdminItemReviewController {
         itemReviewService.reviewItem(itemId, request.getInputData(), currentUser.getId(), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Item status updated").build());
+    }
+
+    @PatchMapping("/{itemId}/schedule")
+    public ResponseEntity<ApiResult<Void>> updateSchedule(
+            @PathVariable Long itemId,
+            @RequestBody @Valid ApiRequest<AdminScheduleRequest> request,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+
+        itemReviewService.updateSchedule(itemId, request.getInputData(), currentUser.getId());
+        return ResponseEntity.ok(ApiResult.<Void>builder()
+                .success(true).statusCode(200).message("Schedule updated").build());
     }
 }

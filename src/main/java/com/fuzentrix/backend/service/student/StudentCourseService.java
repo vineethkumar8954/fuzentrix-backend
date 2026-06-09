@@ -20,6 +20,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -27,6 +28,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class StudentCourseService {
+
+    private static final List<ContentReleaseTrack> ANNOUNCED_TRACKS =
+            List.of(ContentReleaseTrack.ANNOUNCED);
 
     private final EnrollmentRepository enrollmentRepository;
     private final CourseRepository courseRepository;
@@ -79,25 +83,30 @@ public class StudentCourseService {
             throw new UnauthorizedException("Enrollment has been revoked");
         }
 
-        List<SectionItem> allItems = itemRepository.findPublishedItemsWithSectionForCourse(courseId, PublishStatus.PUBLISHED);
+        // Visible items = published + announced (students see course roadmap)
+        List<SectionItem> visibleItems = itemRepository.findVisibleItemsForCourse(
+                courseId, PublishStatus.PUBLISHED, ANNOUNCED_TRACKS);
 
         Map<Long, StudentProgress> progressMap = progressRepository
                 .findAllByEnrollmentId(enrollment.getId())
                 .stream()
                 .collect(Collectors.toMap(sp -> sp.getItem().getId(), sp -> sp));
 
-        int total = (int) allItems.stream()
+        // Denominator includes published + announced items (keeps % stable as items unlock)
+        int total = (int) visibleItems.stream()
                 .filter(si -> si.getItemType() != ItemType.CODING_TASK)
                 .count();
 
-        // Lazy recalculation — recount from published items only, excluding orphaned progress rows
-        long freshCompleted = allItems.stream()
+        // Count completed only from published items (announced can't be completed)
+        long freshCompleted = visibleItems.stream()
+                .filter(si -> si.getStatus() == PublishStatus.PUBLISHED)
                 .filter(si -> si.getItemType() != ItemType.CODING_TASK)
                 .filter(si -> {
                     StudentProgress sp = progressMap.get(si.getId());
                     return sp != null && sp.getStatus() == ProgressStatus.COMPLETED;
                 })
                 .count();
+
         int freshPct = progressRecalcService.computePercentage((int) freshCompleted, total);
         if ((int) freshCompleted != enrollment.getCompletedItemsCount()
                 || freshPct != enrollment.getCompletionPercentage()) {
@@ -111,15 +120,13 @@ public class StudentCourseService {
             enrollmentRepository.save(enrollment);
         }
 
-        int completionPercentage = freshPct;
+        Map<Long, LockReason> lockReasonMap = buildLockReasonMap(enrollment, visibleItems, progressMap);
 
-        Map<Long, Boolean> unlockedMap = buildUnlockMap(enrollment, allItems, progressMap);
-
-        Map<Long, List<SectionItem>> itemsBySection = allItems.stream()
+        Map<Long, List<SectionItem>> itemsBySection = visibleItems.stream()
                 .collect(Collectors.groupingBy(si -> si.getSection().getId(),
                         LinkedHashMap::new, Collectors.toList()));
 
-        List<CourseSection> sections = allItems.stream()
+        List<CourseSection> sections = visibleItems.stream()
                 .map(SectionItem::getSection)
                 .distinct()
                 .sorted(Comparator.comparingInt(CourseSection::getSortOrder))
@@ -130,7 +137,7 @@ public class StudentCourseService {
                         section,
                         itemsBySection.getOrDefault(section.getId(), List.of()),
                         progressMap,
-                        unlockedMap))
+                        lockReasonMap))
                 .collect(Collectors.toList());
 
         Long nextItemId = progressRecalcService.findNextItemId(enrollment, courseId);
@@ -144,7 +151,7 @@ public class StudentCourseService {
                 .description(course.getDescription())
                 .thumbnailUrl(thumbnailUrl)
                 .enrollmentStatus(enrollment.getStatus())
-                .completionPercentage(completionPercentage)
+                .completionPercentage(freshPct)
                 .completedItemsCount(enrollment.getCompletedItemsCount())
                 .totalItemsCount(total)
                 .unlockStrategy(course.getUnlockStrategy())
@@ -159,7 +166,8 @@ public class StudentCourseService {
 
     private EnrolledCourseResponse toEnrolledCourseResponse(Enrollment enrollment) {
         Course course = enrollment.getCourse();
-        int total = itemRepository.countTotalCompletableItems(course.getId(), PublishStatus.PUBLISHED, ItemType.CODING_TASK);
+        int total = itemRepository.countTotalCompletableItems(
+                course.getId(), PublishStatus.PUBLISHED, ItemType.CODING_TASK, ANNOUNCED_TRACKS);
         int percentage = progressRecalcService.computePercentage(enrollment.getCompletedItemsCount(), total);
         String thumbnailUrl = course.getThumbnailImgKey() != null
                 ? storageService.getPresignedUrl(course.getThumbnailImgKey())
@@ -179,52 +187,82 @@ public class StudentCourseService {
                 .build();
     }
 
-    private Map<Long, Boolean> buildUnlockMap(
+    private Map<Long, LockReason> buildLockReasonMap(
             Enrollment enrollment,
-            List<SectionItem> orderedItems,
+            List<SectionItem> visibleItems,
             Map<Long, StudentProgress> progressMap) {
 
-        Map<Long, Boolean> unlocked = new LinkedHashMap<>();
+        OffsetDateTime now = OffsetDateTime.now();
+        Map<Long, LockReason> lockReasons = new LinkedHashMap<>();
 
         if (enrollment.getCourse().getUnlockStrategy() == CourseUnlockStrategy.OPEN_ALL) {
-            orderedItems.forEach(si -> unlocked.put(si.getId(), true));
-            return unlocked;
+            for (SectionItem item : visibleItems) {
+                if (item.getStatus() != PublishStatus.PUBLISHED) {
+                    lockReasons.put(item.getId(), LockReason.SCHEDULED);
+                } else if (item.getAvailableAt() != null && item.getAvailableAt().isAfter(now)) {
+                    lockReasons.put(item.getId(), LockReason.SCHEDULED);
+                } else {
+                    lockReasons.put(item.getId(), LockReason.NONE);
+                }
+            }
+            return lockReasons;
         }
 
-        // SEQUENTIAL: first non-coding-task item always unlocked; each subsequent requires previous COMPLETED.
-        // CODING_TASK items are transparent — they don't block the next item and don't require completion.
-        // Items the student already completed are always unlocked regardless of new items inserted before them.
+        // SEQUENTIAL: build unlock chain from available published non-coding-task items only.
+        // Announced items and date-locked items are transparent to the sequential chain.
+        List<SectionItem> chainItems = visibleItems.stream()
+                .filter(si -> si.getStatus() == PublishStatus.PUBLISHED)
+                .filter(si -> si.getAvailableAt() == null || !si.getAvailableAt().isAfter(now))
+                .filter(si -> si.getItemType() != ItemType.CODING_TASK)
+                .collect(Collectors.toList());
+
+        Set<Long> sequentiallyUnlocked = new HashSet<>();
         boolean prevCompleted = true;
-        for (int i = 0; i < orderedItems.size(); i++) {
-            SectionItem item = orderedItems.get(i);
-            if (item.getItemType() == ItemType.CODING_TASK) {
-                unlocked.put(item.getId(), true);
-                continue;
-            }
-            StudentProgress progress = progressMap.get(item.getId());
-            if (progress != null && progress.getStatus() == ProgressStatus.COMPLETED) {
-                unlocked.put(item.getId(), true);
+        for (int i = 0; i < chainItems.size(); i++) {
+            SectionItem chainItem = chainItems.get(i);
+            StudentProgress progress = progressMap.get(chainItem.getId());
+            boolean alreadyCompleted = progress != null && progress.getStatus() == ProgressStatus.COMPLETED;
+
+            if (alreadyCompleted) {
+                sequentiallyUnlocked.add(chainItem.getId());
                 prevCompleted = true;
+            } else {
+                boolean isUnlocked = (i == 0) || prevCompleted;
+                if (isUnlocked) sequentiallyUnlocked.add(chainItem.getId());
+                prevCompleted = false;
+            }
+        }
+
+        for (SectionItem item : visibleItems) {
+            if (item.getStatus() != PublishStatus.PUBLISHED) {
+                lockReasons.put(item.getId(), LockReason.SCHEDULED);
                 continue;
             }
-            boolean isUnlocked = (i == 0) || prevCompleted;
-            unlocked.put(item.getId(), isUnlocked);
-            prevCompleted = isUnlocked && progress != null && progress.getStatus() == ProgressStatus.COMPLETED;
+            if (item.getItemType() == ItemType.CODING_TASK) {
+                lockReasons.put(item.getId(), LockReason.NONE);
+                continue;
+            }
+            boolean dateLocked = item.getAvailableAt() != null && item.getAvailableAt().isAfter(now);
+            if (dateLocked) {
+                lockReasons.put(item.getId(), LockReason.SCHEDULED);
+            } else if (sequentiallyUnlocked.contains(item.getId())) {
+                lockReasons.put(item.getId(), LockReason.NONE);
+            } else {
+                lockReasons.put(item.getId(), LockReason.LOCKED);
+            }
         }
-        return unlocked;
+        return lockReasons;
     }
 
     private OutlineSectionResponse buildSectionResponse(
             CourseSection section,
             List<SectionItem> items,
             Map<Long, StudentProgress> progressMap,
-            Map<Long, Boolean> unlockedMap) {
+            Map<Long, LockReason> lockReasonMap) {
 
         List<OutlineItemResponse> itemResponses = items.stream()
-                .map(si -> buildItemResponse(
-                        si,
-                        progressMap.get(si.getId()),
-                        unlockedMap.getOrDefault(si.getId(), false)))
+                .map(si -> buildItemResponse(si, progressMap.get(si.getId()),
+                        lockReasonMap.getOrDefault(si.getId(), LockReason.LOCKED)))
                 .collect(Collectors.toList());
 
         long completedCount = items.stream()
@@ -258,7 +296,7 @@ public class StudentCourseService {
     private OutlineItemResponse buildItemResponse(
             SectionItem item,
             StudentProgress progress,
-            boolean isUnlocked) {
+            LockReason lockReason) {
 
         boolean isCompleted = progress != null && progress.getStatus() == ProgressStatus.COMPLETED;
 
@@ -268,7 +306,9 @@ public class StudentCourseService {
                 .itemType(item.getItemType())
                 .sortOrder(item.getSortOrder())
                 .isCompleted(isCompleted)
-                .isLocked(!isUnlocked);
+                .isLocked(lockReason != LockReason.NONE)
+                .lockReason(lockReason.name())
+                .availableAt(item.getAvailableAt());
 
         if (item.getItemType() == ItemType.VIDEO) {
             videoContentRepository.findByItemId(item.getId()).ifPresent(vc ->

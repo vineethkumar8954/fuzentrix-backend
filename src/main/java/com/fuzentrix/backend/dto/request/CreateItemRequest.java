@@ -1,5 +1,6 @@
 package com.fuzentrix.backend.dto.request;
 
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.ItemType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
@@ -24,6 +25,13 @@ public class CreateItemRequest {
     @NotNull(message = "itemType is required")
     @Schema(description = "Item type", requiredMode = Schema.RequiredMode.REQUIRED)
     private ItemType itemType;
+
+    @Schema(description = "Release track. DIRECT (default) = content-first path; SCHEDULED = announce-first path.",
+            example = "DIRECT", allowableValues = {"DIRECT", "SCHEDULED"})
+    private ContentReleaseTrack contentReleaseTrack;
+
+    @Schema(description = "Planned release date. NULL means immediately on publish.")
+    private java.time.OffsetDateTime availableAt;
 
     @Schema(description = "Media asset public UUID — required for VIDEO; optional for RESOURCE (media file)")
     private UUID mediaAssetPublicId;

@@ -2,9 +2,11 @@ package com.fuzentrix.backend.service.media;
 
 import com.fuzentrix.backend.enums.UploadStatus;
 import com.fuzentrix.backend.repository.MediaAssetRepository;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,11 @@ import java.time.OffsetDateTime;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@ConditionalOnProperty(
+    name = "video.transcode.enabled",
+    havingValue = "true",
+    matchIfMissing = false   // OFF unless explicitly set to true — worker owns transcoding
+)
 public class TranscodeScheduler {
 
     private final MediaAssetRepository mediaAssetRepository;
@@ -24,6 +31,18 @@ public class TranscodeScheduler {
 
     @Value("${ffmpeg.timeout-seconds:3600}")
     private long ffmpegTimeoutSeconds;
+
+    /**
+     * Emits a loud WARNING on startup so accidental enablement is visible immediately in logs.
+     * The backend scheduler should only be active during local dev / rollback scenarios.
+     * In production the dedicated fuzentrix-media-worker owns all transcoding.
+     */
+    @PostConstruct
+    void warnIfEnabled() {
+        log.warn("[TranscodeScheduler] *** ACTIVE *** — video.transcode.enabled=true. "
+                + "This should only be set during local dev or an explicit rollback. "
+                + "The dedicated media-worker owns transcoding in production.");
+    }
 
     /**
      * FCFS transcode poller. Runs every 30 s (fixedDelay — no concurrent executions within one JVM).

@@ -49,7 +49,7 @@ public class MultipartUploadService {
         }
 
         UUID assetId = UUID.randomUUID();
-        String s3Key = s3KeyGenerator.generateRawVideoKey(courseId, assetId);
+        String s3Key = s3KeyGenerator.generateRawVideoKey(courseId, assetId, req.getFilename());
 
         StorageService.MultipartInit init = storage.initiateMultipartUpload(s3Key, req.getMimeType());
 

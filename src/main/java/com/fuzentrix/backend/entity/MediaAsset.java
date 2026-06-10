@@ -36,6 +36,9 @@ public class MediaAsset {
     @Column(name = "s3_key", nullable = false)
     private String s3Key;
 
+    @Column(name = "manifest_key")
+    private String manifestKey;
+
     @Column(name = "mime_type")
     private String mimeType;
 
@@ -56,8 +59,23 @@ public class MediaAsset {
     @Column(name = "failure_reason", columnDefinition = "TEXT")
     private String failureReason;
 
+    @Column(name = "source_width")
+    private Integer sourceWidth;
+
+    @Column(name = "source_height")
+    private Integer sourceHeight;
+
+    @Column(name = "source_video_codec")
+    private String sourceVideoCodec;
+
+    @Column(name = "source_audio_codec")
+    private String sourceAudioCodec;
+
     @Column(name = "transcode_started_at")
     private OffsetDateTime transcodeStartedAt;
+
+    @Column(name = "transcode_heartbeat_at")
+    private OffsetDateTime transcodeHeartbeatAt;
 
     @Column(name = "transcode_ended_at")
     private OffsetDateTime transcodeEndedAt;

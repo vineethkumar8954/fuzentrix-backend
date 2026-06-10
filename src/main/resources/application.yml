@@ -139,6 +139,8 @@ ffmpeg:
 video:
   default-part-size-bytes: 16777216   # 16 MiB — Uppy default
   min-part-size-bytes: 5242880        # 5 MiB — R2 hard minimum
+  transcode:
+    enabled: ${VIDEO_TRANSCODE_ENABLED:false} # standalone worker owns transcoding by default
   transcode-poll-interval-ms: 30000   # 30 s — scheduler checks for UPLOADED assets
 
 cdn:

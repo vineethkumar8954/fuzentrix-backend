@@ -75,7 +75,7 @@ public class AdminItemPreviewService {
         UUID mediaAssetPublicId = null;
         String manifestUrl = null;
         String token = null;
-        OffsetDateTime expiry = null;
+        Long expiry = null;
 
         if (videoContent.getMediaAssetId() != null) {
             MediaAsset mediaAsset = mediaAssetRepository.findByIdAndIsDeletedFalse(videoContent.getMediaAssetId())

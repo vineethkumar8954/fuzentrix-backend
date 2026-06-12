@@ -28,7 +28,7 @@ public class AdminItemPreviewResponse {
         private final UUID mediaAssetPublicId;
         private final String manifestUrl;
         private final String token;
-        private final OffsetDateTime expiry;
+        private final Long expiry;
     }
 
     @Getter

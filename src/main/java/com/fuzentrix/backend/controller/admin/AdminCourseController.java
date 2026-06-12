@@ -41,7 +41,7 @@ public class AdminCourseController {
     private final AdminPrincipalHelper principalHelper;
 
     @GetMapping
-    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
+    @PreAuthorize("hasAnyAuthority('COURSE_REVIEW', 'ALL_COURSES_PREVIEW')")
     public ResponseEntity<ApiResult<Page<AdminCourseSummaryResponse>>> listCourses(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
@@ -58,7 +58,7 @@ public class AdminCourseController {
 
     // NOTE: /review-queue must be declared BEFORE /{courseId} to avoid path conflict
     @GetMapping("/{courseId}")
-    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
+    @PreAuthorize("hasAnyAuthority('COURSE_REVIEW', 'ALL_COURSES_PREVIEW')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> getCourseDetail(
             @PathVariable UUID courseId) {
 

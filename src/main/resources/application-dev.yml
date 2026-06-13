@@ -1,5 +1,5 @@
-# Local profile — activate with: spring.profiles.active=local
-# These settings override the base application.yml for local development only.
+# Development profile - activate with: SPRING_PROFILES_ACTIVE=dev
+# Defaults use the local Docker Compose services.
 
 spring:
   jpa:
@@ -15,14 +15,12 @@ logging:
     com.fuzentrix.backend.util.RequestLoggingFilter: INFO
 
 cdn:
-  # Same-origin playback goes through the frontend /api proxy, which forwards to
-  # the backend HLS proxy for private R2 objects.
-  base-url: /api/v1/media/hls
+  base-url: ${CDN_BASE_URL:http://localhost:9000/fuzentrix}
 
 cloudflare:
   r2:
-    endpoint: https://945b72049a147b5fa4d1eb7ce242160e.r2.cloudflarestorage.com
-    access-key: a1c2997a8af517781cb47ee776d40b75
-    secret-key: bb9c0d48dbb0b03d40f522b0735acc2d15699ed27b8580db179e0e8b6269099f
-    bucket-name: fuzentrix-asset-non-prod
-    region: auto
+    endpoint: ${R2_ENDPOINT:http://localhost:9000}
+    access-key: ${R2_ACCESS_KEY:minio}
+    secret-key: ${R2_SECRET_KEY:minio123}
+    bucket-name: ${R2_BUCKET_NAME:fuzentrix}
+    region: ${R2_REGION:auto}

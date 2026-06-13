@@ -33,6 +33,10 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 
+import java.util.UUID;
+import java.util.Map;
+import java.util.HashMap;
+
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -46,6 +50,7 @@ public class AuthService {
     private final UserProfileService userProfileService;
     private final UserProfileRepository userProfileRepository;
     private final PublicUserIdService publicUserIdService;
+    private final RedisSessionService redisSessionService;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
@@ -70,11 +75,26 @@ public class AuthService {
         // Clean up expired/revoked sessions for this user before creating a new one
         sessionRepository.deleteExpiredOrRevokedSessionsForUser(user.getId(), OffsetDateTime.now());
 
-        String accessToken = jwtService.generateToken(userDetails);
-        String refreshToken = jwtService.generateRefreshToken(userDetails);
+        UUID sessionId = UUID.randomUUID();
+        boolean isStudent = user.getRoles().stream()
+                .anyMatch(r -> r.getName().equals("STUDENT"));
+
+        if (isStudent) {
+            // Save active session in Redis
+            redisSessionService.saveActiveSession(user.getId().toString(), sessionId.toString(), refreshExpiration);
+            // Revoke all existing active sessions in PostgreSQL
+            sessionRepository.revokeAllActiveSessionsForUser(user.getId(), OffsetDateTime.now());
+        }
+
+        Map<String, Object> extraClaims = new HashMap<>();
+        extraClaims.put("sessionId", sessionId.toString());
+
+        String accessToken = jwtService.generateToken(extraClaims, userDetails);
+        String refreshToken = jwtService.generateRefreshToken(extraClaims, userDetails);
 
         // Store the hash of the refresh token — never persist the raw JWT
         UserSession session = UserSession.builder()
+                .id(sessionId)
                 .user(user)
                 .refreshTokenHash(TokenHashUtil.hash(refreshToken))
                 .deviceInfo(request.getDeviceInfo() != null ? request.getDeviceInfo() : httpRequest.getHeader(HttpHeaders.USER_AGENT))
@@ -155,15 +175,35 @@ public class AuthService {
             throw new UnauthorizedException("Invalid refresh token");
         }
 
+        boolean isStudent = user.getRoles().stream()
+                .anyMatch(r -> r.getName().equals("STUDENT"));
+
+        if (isStudent) {
+            String sessionIdStr = jwtService.extractSessionId(refreshToken);
+            String activeSessionId = redisSessionService.getActiveSession(user.getId().toString());
+            if (activeSessionId == null || !activeSessionId.equals(sessionIdStr)) {
+                throw new UnauthorizedException("SESSION_REPLACED");
+            }
+        }
+
         // Revoke the old session — refresh token rotation
         session.setIsRevoked(true);
         sessionRepository.save(session);
 
         // Issue new access + refresh tokens and create a new session
-        String newAccessToken = jwtService.generateToken(userDetails);
-        String newRefreshToken = jwtService.generateRefreshToken(userDetails);
+        String newSessionId = UUID.randomUUID().toString();
+        if (isStudent) {
+            redisSessionService.saveActiveSession(user.getId().toString(), newSessionId, refreshExpiration);
+        }
+
+        Map<String, Object> extraClaims = new HashMap<>();
+        extraClaims.put("sessionId", newSessionId);
+
+        String newAccessToken = jwtService.generateToken(extraClaims, userDetails);
+        String newRefreshToken = jwtService.generateRefreshToken(extraClaims, userDetails);
 
         UserSession newSession = UserSession.builder()
+                .id(UUID.fromString(newSessionId))
                 .user(user)
                 .refreshTokenHash(TokenHashUtil.hash(newRefreshToken))
                 .deviceInfo(session.getDeviceInfo())
@@ -187,6 +227,18 @@ public class AuthService {
                 sessionRepository.save(s);
                 clearActiveStudentSessionIfCurrent(refreshToken, s);
             });
+            try {
+                String userEmail = jwtService.extractUsername(refreshToken);
+                userRepository.findByEmail(userEmail).ifPresent(user -> {
+                    boolean isStudent = user.getRoles().stream()
+                            .anyMatch(r -> r.getName().equals("STUDENT"));
+                    if (isStudent) {
+                        redisSessionService.deleteActiveSession(user.getId().toString());
+                    }
+                });
+            } catch (Exception e) {
+                // Ignore errors to ensure cookies are always cleared on logout
+            }
         }
 
         // Clear cookies regardless of whether a session was found

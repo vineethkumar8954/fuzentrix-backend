@@ -9,6 +9,8 @@ import lombok.Builder;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import org.springframework.data.domain.Persistable;
+
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -19,11 +21,25 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class UserSession {
+public class UserSession implements Persistable<UUID> {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Transient
+    @Builder.Default
+    private boolean isNewSession = true;
+
+    @Override
+    public boolean isNew() {
+        return isNewSession;
+    }
+
+    @PostPersist
+    @PostLoad
+    void markNotNew() {
+        this.isNewSession = false;
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)

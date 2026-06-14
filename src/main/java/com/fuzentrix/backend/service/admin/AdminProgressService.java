@@ -7,6 +7,7 @@ import com.fuzentrix.backend.dto.response.admin.AdminProgressItemResponse;
 import com.fuzentrix.backend.entity.Enrollment;
 import com.fuzentrix.backend.entity.SectionItem;
 import com.fuzentrix.backend.entity.StudentProgress;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.ProgressStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
@@ -28,6 +29,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AdminProgressService {
+
+    private static final List<ContentReleaseTrack> ANNOUNCED_TRACKS =
+            List.of(ContentReleaseTrack.ANNOUNCED);
 
     private final EnrollmentRepository enrollmentRepository;
     private final StudentProgressRepository progressRepository;
@@ -149,9 +153,10 @@ public class AdminProgressService {
         long completedCount = progressRepository.countCompletedByEnrollmentId(
                 enrollment.getId(), ProgressStatus.COMPLETED);
         long total = sectionItemRepository
-                .countCompletablePublishedItemsByCourseId(enrollment.getCourse().getId(),
+                .countTotalCompletableItems(enrollment.getCourse().getId(),
                         com.fuzentrix.backend.enums.PublishStatus.PUBLISHED,
-                        com.fuzentrix.backend.enums.ItemType.CODING_TASK);
+                        com.fuzentrix.backend.enums.ItemType.CODING_TASK,
+                        ANNOUNCED_TRACKS);
 
         int pct = total > 0 ? (int) Math.round(completedCount * 100.0 / total) : 0;
 

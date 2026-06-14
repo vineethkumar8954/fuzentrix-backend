@@ -53,4 +53,7 @@ public class UpdateItemRequest {
 
     @Schema(description = "Planned release date. NULL leaves it unchanged. Frozen once announced.")
     private OffsetDateTime availableAt;
+
+    @Schema(description = "Set true to clear the scheduled release date. Frozen once announced.")
+    private boolean clearAvailableAt = false;
 }

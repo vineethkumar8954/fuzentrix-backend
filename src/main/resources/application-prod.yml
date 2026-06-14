@@ -37,3 +37,10 @@ cloudflare:
     secret-key: <YOUR_PROD_SECRET_KEY>
     bucket-name: <YOUR_PROD_BUCKET_NAME>
     region: auto
+
+# Transcoding is owned by the dedicated fuzentrix-media-worker service.
+# Explicitly false here — changing this to true will cause duplicate transcoding
+# as both backend and worker will race to claim the same jobs.
+video:
+  transcode:
+    enabled: false

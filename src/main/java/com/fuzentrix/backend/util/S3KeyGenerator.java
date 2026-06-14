@@ -25,8 +25,12 @@ public class S3KeyGenerator {
         return String.format("courses/%s/%s/%s.%s", courseId, folder, assetId, ext);
     }
 
-    public String generateRawVideoKey(UUID courseId, UUID assetId) {
-        return String.format("courses/%s/videos/raw/%s.mp4", courseId, assetId);
+    public String generateRawVideoKey(UUID courseId, UUID assetId, String originalFilename) {
+        String ext = validateAndGetExtension(originalFilename);
+        if (!Set.of("mp4", "webm", "mov").contains(ext)) {
+            throw new BadRequestException("Video extension not allowed: " + ext);
+        }
+        return String.format("courses/%s/videos/raw/%s.%s", courseId, assetId, ext);
     }
 
     public String generateHlsPrefix(UUID courseId, UUID assetId) {
@@ -62,8 +66,8 @@ public class S3KeyGenerator {
         boolean standardPath = afterPrefix.matches(
             "(videos|images|resources|quiz-images)/[a-f0-9\\-]+\\.[a-z0-9]+"
         );
-        boolean rawPath = afterPrefix.matches("videos/raw/[a-f0-9\\-]+\\.mp4");
-        boolean hlsPath = afterPrefix.matches("videos/hls/[a-f0-9\\-]+/[a-zA-Z0-9_%\\-]+\\.(m3u8|ts)");
+        boolean rawPath = afterPrefix.matches("videos/raw/[a-f0-9\\-]+\\.(mp4|webm|mov)");
+        boolean hlsPath = afterPrefix.matches("videos/hls/[a-f0-9\\-]+/([a-zA-Z0-9_%\\-]+/)?[a-zA-Z0-9_%\\-]+\\.(m3u8|ts)");
 
         if (!standardPath && !rawPath && !hlsPath) {
             throw new BadRequestException("S3 key does not match expected structure");

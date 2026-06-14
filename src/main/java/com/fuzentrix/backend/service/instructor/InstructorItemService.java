@@ -5,6 +5,7 @@ import com.fuzentrix.backend.dto.request.UpdateItemRequest;
 import com.fuzentrix.backend.dto.response.ItemDetailResponse;
 import com.fuzentrix.backend.dto.response.SectionItemResponse;
 import com.fuzentrix.backend.entity.*;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.ResourceType;
 import com.fuzentrix.backend.enums.UploadStatus;
@@ -45,6 +46,18 @@ public class InstructorItemService {
         authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
 
+        ContentReleaseTrack track = req.getContentReleaseTrack() != null
+                ? req.getContentReleaseTrack()
+                : ContentReleaseTrack.DIRECT;
+
+        if (track != ContentReleaseTrack.DIRECT && track != ContentReleaseTrack.SCHEDULED) {
+            throw new BadRequestException("contentReleaseTrack must be DIRECT or SCHEDULED at creation");
+        }
+
+        if (req.getAvailableAt() != null && req.getAvailableAt().isBefore(OffsetDateTime.now())) {
+            throw new BadRequestException("availableAt must be a future date");
+        }
+
         int sortOrder = itemRepository.findMaxSortOrderBySectionId(sectionId) + 1;
 
         SectionItem item = SectionItem.builder()
@@ -53,12 +66,15 @@ public class InstructorItemService {
                 .itemType(req.getItemType())
                 .sortOrder(sortOrder)
                 .status(PublishStatus.DRAFT)
+                .contentReleaseTrack(track)
+                .availableAt(req.getAvailableAt())
                 .build();
         item.setCreatedBy(userId);
         item.setUpdatedBy(userId);
         SectionItem savedItem = itemRepository.save(item);
 
-        log.debug("Created section item id={} type={} in course={}", savedItem.getId(), req.getItemType(), courseId);
+        log.debug("Created section item id={} type={} track={} in course={}",
+                savedItem.getId(), req.getItemType(), track, courseId);
         createContentForItem(savedItem, req, courseId);
 
         return toSectionItemResponse(savedItem);
@@ -85,7 +101,25 @@ public class InstructorItemService {
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
         contentGuard.assertItemMutable(item);
 
+        ContentReleaseTrack track = item.getContentReleaseTrack();
+        boolean isAnnounced = track == ContentReleaseTrack.ANNOUNCED;
+
+        if (isAnnounced) {
+            boolean titleChanging = req.getTitle() != null && !req.getTitle().equals(item.getTitle());
+            boolean dateChanging = req.getAvailableAt() != null;
+            if (titleChanging || dateChanging) {
+                throw new BadRequestException(
+                        "Title and scheduled date are frozen after announcement approval. Contact admin to make changes.");
+            }
+        }
+
         item.setTitle(req.getTitle());
+        if (req.getAvailableAt() != null) {
+            if (req.getAvailableAt().isBefore(OffsetDateTime.now())) {
+                throw new BadRequestException("availableAt must be a future date");
+            }
+            item.setAvailableAt(req.getAvailableAt());
+        }
         item.setUpdatedBy(userId);
         itemRepository.save(item);
 
@@ -98,6 +132,13 @@ public class InstructorItemService {
     public void deleteItem(UUID courseId, Long itemId, UUID userId) {
         authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
+
+        ContentReleaseTrack track = item.getContentReleaseTrack();
+        if (track == ContentReleaseTrack.ANNOUNCED) {
+            throw new BadRequestException(
+                    "Cannot delete an announced item. Admin must retract the announcement first.");
+        }
+
         contentGuard.assertItemMutable(item);
 
         if (progressRepository.existsCompletedByItemId(itemId, ProgressStatus.COMPLETED)) {
@@ -117,13 +158,33 @@ public class InstructorItemService {
         authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
 
-        String upperAction = action.toUpperCase();
-        switch (upperAction) {
+        switch (action.toUpperCase()) {
             case "SUBMIT_FOR_REVIEW" -> {
                 if (item.getStatus() != PublishStatus.DRAFT && item.getStatus() != PublishStatus.NEEDS_REVISION) {
                     throw new BadRequestException(
                             "Cannot submit for review from status: " + item.getStatus() + ". Required: DRAFT or NEEDS_REVISION");
                 }
+                ContentReleaseTrack track = item.getContentReleaseTrack();
+                if (track == ContentReleaseTrack.DIRECT || track == ContentReleaseTrack.ANNOUNCED) {
+                    assertContentComplete(item);
+                } else {
+                    throw new BadRequestException(
+                            "Cannot submit for review from track: " + track
+                            + ". Use SUBMIT_FOR_ANNOUNCEMENT for SCHEDULED items.");
+                }
+                item.setStatus(PublishStatus.IN_REVIEW);
+            }
+            case "SUBMIT_FOR_ANNOUNCEMENT" -> {
+                if (item.getStatus() != PublishStatus.DRAFT && item.getStatus() != PublishStatus.NEEDS_REVISION) {
+                    throw new BadRequestException(
+                            "Cannot submit for announcement from status: " + item.getStatus() + ". Required: DRAFT or NEEDS_REVISION");
+                }
+                if (item.getContentReleaseTrack() != ContentReleaseTrack.SCHEDULED) {
+                    throw new BadRequestException(
+                            "Cannot submit for announcement from track: " + item.getContentReleaseTrack()
+                            + ". Only SCHEDULED items can be submitted for announcement.");
+                }
+                item.setContentReleaseTrack(ContentReleaseTrack.PENDING_ANNOUNCEMENT);
                 item.setStatus(PublishStatus.IN_REVIEW);
             }
             case "WITHDRAW" -> {
@@ -131,10 +192,39 @@ public class InstructorItemService {
                     throw new BadRequestException(
                             "Cannot withdraw from status: " + item.getStatus() + ". Required: IN_REVIEW");
                 }
+                ContentReleaseTrack track = item.getContentReleaseTrack();
+                if (track == ContentReleaseTrack.PENDING_ANNOUNCEMENT) {
+                    item.setContentReleaseTrack(ContentReleaseTrack.SCHEDULED);
+                } else if (track != ContentReleaseTrack.DIRECT && track != ContentReleaseTrack.ANNOUNCED) {
+                    throw new BadRequestException("Cannot withdraw from track: " + track);
+                }
                 item.setStatus(PublishStatus.DRAFT);
             }
+            case "SWITCH_TO_DIRECT" -> {
+                if (item.getStatus() != PublishStatus.DRAFT) {
+                    throw new BadRequestException(
+                            "Can only switch paths while in DRAFT status (current: " + item.getStatus() + ")");
+                }
+                if (item.getContentReleaseTrack() != ContentReleaseTrack.SCHEDULED) {
+                    throw new BadRequestException(
+                            "Cannot switch to DIRECT from track: " + item.getContentReleaseTrack());
+                }
+                item.setContentReleaseTrack(ContentReleaseTrack.DIRECT);
+            }
+            case "SWITCH_TO_SCHEDULED" -> {
+                if (item.getStatus() != PublishStatus.DRAFT) {
+                    throw new BadRequestException(
+                            "Can only switch paths while in DRAFT status (current: " + item.getStatus() + ")");
+                }
+                if (item.getContentReleaseTrack() != ContentReleaseTrack.DIRECT) {
+                    throw new BadRequestException(
+                            "Cannot switch to SCHEDULED from track: " + item.getContentReleaseTrack());
+                }
+                item.setContentReleaseTrack(ContentReleaseTrack.SCHEDULED);
+            }
             default -> throw new BadRequestException(
-                    "Unknown action: " + action + ". Allowed: SUBMIT_FOR_REVIEW, WITHDRAW");
+                    "Unknown action: " + action
+                    + ". Allowed: SUBMIT_FOR_REVIEW, SUBMIT_FOR_ANNOUNCEMENT, WITHDRAW, SWITCH_TO_DIRECT, SWITCH_TO_SCHEDULED");
         }
 
         item.setUpdatedBy(userId);
@@ -181,8 +271,8 @@ public class InstructorItemService {
     private void createContentForItem(SectionItem item, CreateItemRequest req, UUID courseId) {
         switch (item.getItemType()) {
             case VIDEO -> {
+                if (req.getMediaAssetPublicId() == null) return; // content optional at creation
                 MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
-                // s3Key is null until transcoding completes (READY); backfilled by VideoProcessingHelper.markReady()
                 videoContentRepository.save(VideoContent.builder()
                         .item(item)
                         .mediaAssetId(asset.getId())
@@ -192,6 +282,7 @@ public class InstructorItemService {
                         item.getId(), asset.getPublicId(), asset.getUploadStatus());
             }
             case RESOURCE -> {
+                if (req.getMediaAssetPublicId() == null && req.getFileUrl() == null) return; // content optional at creation
                 ResourceType resourceType = req.getResourceType() != null
                         ? ResourceType.valueOf(req.getResourceType())
                         : null;
@@ -229,10 +320,10 @@ public class InstructorItemService {
                 if (req.getMediaAssetPublicId() != null) {
                     MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
                     VideoContent video = videoContentRepository.findByItemId(item.getId())
-                            .orElseThrow(() -> new ResourceNotFoundException("Video content not found"));
-                    boolean videoReplaced = !asset.getId().equals(video.getMediaAssetId());
+                            .orElseGet(() -> VideoContent.builder().item(item).build());
+                    boolean videoReplaced = video.getId() != null
+                            && !asset.getId().equals(video.getMediaAssetId());
                     video.setMediaAssetId(asset.getId());
-                    // Only set s3Key immediately if already transcoded; otherwise wait for markReady()
                     if (asset.getUploadStatus() == UploadStatus.READY) {
                         video.setS3Key(asset.getS3Key());
                     }
@@ -247,7 +338,7 @@ public class InstructorItemService {
             }
             case RESOURCE -> {
                 ResourceContent resource = resourceContentRepository.findByItemId(item.getId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Resource content not found"));
+                        .orElseGet(() -> ResourceContent.builder().item(item).build());
                 if (req.getMediaAssetPublicId() != null) {
                     MediaAsset asset = validateMediaForLinking(req.getMediaAssetPublicId(), courseId);
                     resource.setFileUrl(asset.getS3Key());
@@ -257,7 +348,9 @@ public class InstructorItemService {
                 if (req.getResourceType() != null) {
                     resource.setResourceType(ResourceType.valueOf(req.getResourceType()));
                 }
-                resourceContentRepository.save(resource);
+                if (resource.getFileUrl() != null) {
+                    resourceContentRepository.save(resource);
+                }
             }
             case QUIZ -> {
                 Quiz quiz = quizRepository.findByItemId(item.getId())
@@ -283,6 +376,32 @@ public class InstructorItemService {
                 if (req.getExpectedOutput() != null) task.setExpectedOutput(req.getExpectedOutput());
                 codingTaskRepository.save(task);
             }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Guards
+    // -------------------------------------------------------------------------
+
+    private void assertContentComplete(SectionItem item) {
+        switch (item.getItemType()) {
+            case VIDEO -> {
+                boolean hasContent = videoContentRepository.findByItemId(item.getId())
+                        .map(vc -> vc.getMediaAssetId() != null)
+                        .orElse(false);
+                if (!hasContent) {
+                    throw new BadRequestException("Video must be attached before submitting for review");
+                }
+            }
+            case RESOURCE -> {
+                boolean hasContent = resourceContentRepository.findByItemId(item.getId())
+                        .map(rc -> rc.getFileUrl() != null)
+                        .orElse(false);
+                if (!hasContent) {
+                    throw new BadRequestException("Resource file must be attached before submitting for review");
+                }
+            }
+            default -> {} // QUIZ and CODING_TASK always have their content record
         }
     }
 
@@ -322,12 +441,14 @@ public class InstructorItemService {
                 .itemType(item.getItemType().name())
                 .sortOrder(item.getSortOrder())
                 .status(item.getStatus().name())
+                .contentReleaseTrack(item.getContentReleaseTrack().name())
+                .availableAt(item.getAvailableAt())
                 .content(content)
                 .build();
 
         if (item.getStatus() == PublishStatus.NEEDS_REVISION) {
             reviewLogRepository.findTopByItemIdOrderByCreatedAtDesc(item.getId())
-                    .ifPresent(log -> response.setRevisionNote(log.getFeedbackComments()));
+                    .ifPresent(entry -> response.setRevisionNote(entry.getFeedbackComments()));
         }
 
         return response;
@@ -340,6 +461,8 @@ public class InstructorItemService {
                 .itemType(item.getItemType().name())
                 .sortOrder(item.getSortOrder())
                 .status(item.getStatus().name())
+                .contentReleaseTrack(item.getContentReleaseTrack().name())
+                .availableAt(item.getAvailableAt())
                 .build();
     }
 
@@ -363,7 +486,6 @@ public class InstructorItemService {
                 .orElseThrow(() -> new ResourceNotFoundException("Media asset not found"));
 
         if (!asset.getCourseId().equals(courseId)) {
-            // Do not reveal the asset exists in another course
             throw new ResourceNotFoundException("Media asset not found");
         }
 
@@ -375,7 +497,6 @@ public class InstructorItemService {
         if (status == UploadStatus.FAILED) {
             throw new BadRequestException("Media asset upload failed — please re-upload the file");
         }
-        // UPLOADED, PROCESSING, READY are all acceptable; s3Key will be backfilled when READY
 
         log.debug("Media asset publicId={} validated for linking, status={}", mediaAssetPublicId, status);
         return asset;

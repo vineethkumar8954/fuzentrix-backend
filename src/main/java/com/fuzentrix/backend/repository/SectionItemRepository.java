@@ -1,6 +1,7 @@
 package com.fuzentrix.backend.repository;
 
 import com.fuzentrix.backend.entity.SectionItem;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.ItemType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,29 +67,51 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
         JOIN si.section cs
         WHERE cs.course.id = :courseId
           AND si.isDeleted = false
-          AND si.status = :published
           AND cs.isDeleted = false
-          AND cs.status = :published
           AND si.itemType <> :codingTask
+          AND (
+            (cs.status = :published AND si.status = :published)
+            OR si.contentReleaseTrack IN :announcedTracks
+          )
         """)
     int countTotalCompletableItems(
             @Param("courseId") UUID courseId,
             @Param("published") PublishStatus published,
-            @Param("codingTask") ItemType codingTask);
+            @Param("codingTask") ItemType codingTask,
+            @Param("announcedTracks") Collection<ContentReleaseTrack> announcedTracks);
 
     @Query("""
         SELECT si FROM SectionItem si
         JOIN FETCH si.section cs
         WHERE cs.course.id = :courseId
           AND si.isDeleted = false
+          AND cs.isDeleted = false
+          AND (
+            (cs.status = :publishedStatus AND si.status = :publishedStatus)
+            OR si.contentReleaseTrack IN :announcedTracks
+          )
+        ORDER BY cs.sortOrder ASC, si.sortOrder ASC
+        """)
+    List<SectionItem> findVisibleItemsForCourse(
+            @Param("courseId") UUID courseId,
+            @Param("publishedStatus") PublishStatus publishedStatus,
+            @Param("announcedTracks") Collection<ContentReleaseTrack> announcedTracks);
+
+    @Query("""
+        SELECT si FROM SectionItem si
+        JOIN si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
           AND si.status = :published
           AND cs.isDeleted = false
           AND cs.status = :published
+          AND (si.availableAt IS NULL OR si.availableAt <= :now)
         ORDER BY cs.sortOrder ASC, si.sortOrder ASC
         """)
-    List<SectionItem> findPublishedItemsWithSectionForCourse(
+    List<SectionItem> findAvailablePublishedItemsForCourse(
             @Param("courseId") UUID courseId,
-            @Param("published") PublishStatus published);
+            @Param("published") PublishStatus published,
+            @Param("now") OffsetDateTime now);
 
     @Query("""
         SELECT COUNT(si) FROM SectionItem si

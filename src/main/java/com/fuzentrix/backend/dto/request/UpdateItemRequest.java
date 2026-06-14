@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Getter
@@ -49,4 +50,7 @@ public class UpdateItemRequest {
 
     @Schema(description = "Expected output — for CODING_TASK items")
     private String expectedOutput;
+
+    @Schema(description = "Planned release date. NULL leaves it unchanged. Frozen once announced.")
+    private OffsetDateTime availableAt;
 }

@@ -21,7 +21,7 @@ public class CreateCourseRequest {
     @Schema(description = "Course description", example = "A beginner-friendly Java course")
     private String description;
 
-    @Schema(description = "Controls whether students must complete items in order. Defaults to SEQUENTIAL if omitted.",
-            example = "SEQUENTIAL", allowableValues = {"SEQUENTIAL", "OPEN_ALL"})
+    @Schema(description = "Controls whether students must complete items in order. Defaults to OPEN_ALL if omitted.",
+            example = "OPEN_ALL", allowableValues = {"SEQUENTIAL", "OPEN_ALL"})
     private CourseUnlockStrategy unlockStrategy;
 }

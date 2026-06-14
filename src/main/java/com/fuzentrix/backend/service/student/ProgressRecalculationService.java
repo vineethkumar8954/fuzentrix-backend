@@ -4,6 +4,7 @@ import com.fuzentrix.backend.dto.response.student.ProgressResult;
 import com.fuzentrix.backend.entity.Enrollment;
 import com.fuzentrix.backend.entity.SectionItem;
 import com.fuzentrix.backend.entity.StudentProgress;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.CourseUnlockStrategy;
 import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.ItemType;
@@ -27,6 +28,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ProgressRecalculationService {
+
+    private static final List<ContentReleaseTrack> ANNOUNCED_TRACKS =
+            List.of(ContentReleaseTrack.ANNOUNCED);
 
     private final EnrollmentRepository enrollmentRepository;
     private final StudentProgressRepository progressRepository;
@@ -53,7 +57,8 @@ public class ProgressRecalculationService {
             enrollment.setCompletedItemsCount(enrollment.getCompletedItemsCount() + 1);
         }
 
-        int total = itemRepository.countTotalCompletableItems(courseId, PublishStatus.PUBLISHED, ItemType.CODING_TASK);
+        int total = itemRepository.countTotalCompletableItems(
+                courseId, PublishStatus.PUBLISHED, ItemType.CODING_TASK, ANNOUNCED_TRACKS);
         int completionPercentage = computePercentage(enrollment.getCompletedItemsCount(), total);
 
         if (total > 0 && enrollment.getCompletedItemsCount() >= total) {
@@ -85,6 +90,12 @@ public class ProgressRecalculationService {
     }
 
     public boolean isItemUnlocked(Enrollment enrollment, SectionItem targetItem, UUID courseId) {
+        // Date-lock check must come first — applies even in OPEN_ALL courses
+        OffsetDateTime now = OffsetDateTime.now();
+        if (targetItem.getAvailableAt() != null && targetItem.getAvailableAt().isAfter(now)) {
+            return false;
+        }
+
         if (enrollment.getCourse().getUnlockStrategy() == CourseUnlockStrategy.OPEN_ALL) {
             return true;
         }
@@ -94,7 +105,8 @@ public class ProgressRecalculationService {
             return true;
         }
 
-        List<SectionItem> orderedItems = itemRepository.findPublishedItemsForCourse(courseId, PublishStatus.PUBLISHED);
+        List<SectionItem> orderedItems = itemRepository.findAvailablePublishedItemsForCourse(
+                courseId, PublishStatus.PUBLISHED, now);
         if (orderedItems.isEmpty()) return false;
 
         if (orderedItems.get(0).getId().equals(targetItem.getId())) return true;
@@ -119,14 +131,11 @@ public class ProgressRecalculationService {
         if (targetIdx < 0) return false;
 
         // SEQUENTIAL: item is unlocked when its immediate non-CODING_TASK predecessor is completed.
-        // This matches buildUnlockMap and ensures items inserted mid-sequence unlock correctly
-        // without retroactively locking subsequent items the student already completed.
         for (int i = targetIdx - 1; i >= 0; i--) {
             SectionItem prev = orderedItems.get(i);
             if (prev.getItemType() == ItemType.CODING_TASK) continue;
             return progressMap.getOrDefault(prev.getId(), ProgressStatus.NOT_STARTED) == ProgressStatus.COMPLETED;
         }
-        // No non-CODING_TASK predecessor → effectively the first item → unlocked.
         return true;
     }
 
@@ -136,7 +145,9 @@ public class ProgressRecalculationService {
     }
 
     public Long findNextItemId(Enrollment enrollment, UUID courseId) {
-        List<SectionItem> orderedItems = itemRepository.findPublishedItemsForCourse(courseId, PublishStatus.PUBLISHED);
+        OffsetDateTime now = OffsetDateTime.now();
+        List<SectionItem> orderedItems = itemRepository.findAvailablePublishedItemsForCourse(
+                courseId, PublishStatus.PUBLISHED, now);
         if (orderedItems.isEmpty()) return null;
 
         Map<Long, ProgressStatus> progressMap = progressRepository
@@ -171,7 +182,9 @@ public class ProgressRecalculationService {
     }
 
     private Long findNextUnlockedItem(Enrollment enrollment, SectionItem completedItem, UUID courseId) {
-        List<SectionItem> orderedItems = itemRepository.findPublishedItemsForCourse(courseId, PublishStatus.PUBLISHED);
+        OffsetDateTime now = OffsetDateTime.now();
+        List<SectionItem> orderedItems = itemRepository.findAvailablePublishedItemsForCourse(
+                courseId, PublishStatus.PUBLISHED, now);
         if (orderedItems.isEmpty()) return null;
 
         int idx = -1;
@@ -182,8 +195,13 @@ public class ProgressRecalculationService {
             }
         }
 
-        if (idx < 0 || idx + 1 >= orderedItems.size()) return null;
-        return orderedItems.get(idx + 1).getId();
+        if (idx < 0) return null;
+        for (int i = idx + 1; i < orderedItems.size(); i++) {
+            if (orderedItems.get(i).getItemType() != ItemType.CODING_TASK) {
+                return orderedItems.get(i).getId();
+            }
+        }
+        return null;
     }
 
     private boolean allPreviousCompleted(List<SectionItem> items, Map<Long, ProgressStatus> progressMap, int upToIndex) {

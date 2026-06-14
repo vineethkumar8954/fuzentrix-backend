@@ -7,7 +7,7 @@ ALTER TABLE media_assets
     ADD COLUMN IF NOT EXISTS transcode_heartbeat_at TIMESTAMPTZ;
 
 ALTER TABLE media_assets
-    ALTER COLUMN upload_status SET DEFAULT 'UPLOADING'::upload_status;
+    ALTER COLUMN upload_status SET DEFAULT 'UPLOADING';
 
 CREATE INDEX IF NOT EXISTS idx_media_assets_uploaded_claim
     ON media_assets (created_at, id)

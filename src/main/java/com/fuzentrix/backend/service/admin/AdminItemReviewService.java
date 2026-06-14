@@ -1,6 +1,7 @@
 package com.fuzentrix.backend.service.admin;
 
 import com.fuzentrix.backend.dto.request.admin.AdminItemStatusRequest;
+import com.fuzentrix.backend.dto.request.admin.AdminScheduleRequest;
 import com.fuzentrix.backend.dto.response.admin.AdminItemReviewQueueResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminReviewHistoryItemResponse;
 import com.fuzentrix.backend.entity.Course;
@@ -8,12 +9,15 @@ import com.fuzentrix.backend.entity.ReviewLog;
 import com.fuzentrix.backend.entity.SectionItem;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
+import com.fuzentrix.backend.repository.ResourceContentRepository;
 import com.fuzentrix.backend.repository.ReviewLogRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.repository.VideoContentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +38,8 @@ public class AdminItemReviewService {
     private final SectionItemRepository sectionItemRepository;
     private final ReviewLogRepository reviewLogRepository;
     private final UserRepository userRepository;
+    private final VideoContentRepository videoContentRepository;
+    private final ResourceContentRepository resourceContentRepository;
     private final AdminAuditLogService auditLogService;
 
     @Transactional(readOnly = true)
@@ -58,6 +64,8 @@ public class AdminItemReviewService {
                             .authorEmail(author.getEmail())
                             .authorFullName(profile != null ? profile.getFullName() : null)
                             .updatedAt(si.getUpdatedAt())
+                            .contentReleaseTrack(si.getContentReleaseTrack().name())
+                            .availableAt(si.getAvailableAt())
                             .build();
                 });
     }
@@ -91,58 +99,121 @@ public class AdminItemReviewService {
     @Transactional
     public void reviewItem(Long itemId, AdminItemStatusRequest req, UUID actorId, String ipAddress) {
         String action = req.getAction().toUpperCase();
-        if (!Set.of("APPROVE", "REQUEST_REVISION").contains(action)) {
-            throw new BadRequestException("Unknown action: " + req.getAction() + ". Allowed: APPROVE, REQUEST_REVISION");
+        if (!Set.of("APPROVE", "APPROVE_ANNOUNCEMENT", "REQUEST_REVISION").contains(action)) {
+            throw new BadRequestException(
+                    "Unknown action: " + req.getAction() + ". Allowed: APPROVE, APPROVE_ANNOUNCEMENT, REQUEST_REVISION");
         }
 
         SectionItem item = sectionItemRepository.findById(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
 
         if (item.getStatus() != PublishStatus.IN_REVIEW) {
-            throw new BadRequestException(
-                    "Item is not IN_REVIEW (current status: " + item.getStatus() + ")");
+            throw new BadRequestException("Item is not IN_REVIEW (current status: " + item.getStatus() + ")");
         }
 
         Course course = item.getSection().getCourse();
+        ContentReleaseTrack track = item.getContentReleaseTrack();
 
-        if (action.equals("APPROVE")) {
-            item.setStatus(PublishStatus.PUBLISHED);
-            sectionItemRepository.save(item);
-
-            if (item.getSection().getStatus() != PublishStatus.PUBLISHED) {
-                item.getSection().setStatus(PublishStatus.PUBLISHED);
+        switch (action) {
+            case "APPROVE" -> {
+                PublishStatus previousStatus = item.getStatus();
+                if (track == ContentReleaseTrack.DIRECT || track == ContentReleaseTrack.ANNOUNCED) {
+                    item.setStatus(PublishStatus.PUBLISHED);
+                    publishSection(item);
+                } else if (track == ContentReleaseTrack.PENDING_ANNOUNCEMENT) {
+                    // Fast-track: only if content is complete, publish both at once; otherwise error
+                    if (!isContentComplete(item)) {
+                        throw new BadRequestException(
+                                "Content is not attached. Use APPROVE_ANNOUNCEMENT to approve only the announcement.");
+                    }
+                    item.setContentReleaseTrack(ContentReleaseTrack.ANNOUNCED);
+                    item.setStatus(PublishStatus.PUBLISHED);
+                    publishSection(item);
+                } else {
+                    throw new BadRequestException(
+                            "APPROVE is not valid for track: " + track);
+                }
+                sectionItemRepository.save(item);
+                reviewLogRepository.save(ReviewLog.builder()
+                        .course(course).item(item).reviewerId(actorId)
+                        .previousStatus(previousStatus).newStatus(item.getStatus())
+                        .feedbackComments(req.getReason()).build());
+                auditLogService.log(actorId, "ITEM_APPROVED", "ITEM", itemId.toString(),
+                        req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
             }
-
-            reviewLogRepository.save(ReviewLog.builder()
-                    .course(course)
-                    .item(item)
-                    .reviewerId(actorId)
-                    .previousStatus(PublishStatus.IN_REVIEW)
-                    .newStatus(PublishStatus.PUBLISHED)
-                    .feedbackComments(req.getReason())
-                    .build());
-
-            auditLogService.log(actorId, "ITEM_APPROVED", "ITEM", itemId.toString(),
-                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
-
-        } else {
-            if (req.getReason() == null || req.getReason().isBlank()) {
-                throw new BadRequestException("Reason is required for REQUEST_REVISION");
+            case "APPROVE_ANNOUNCEMENT" -> {
+                if (track != ContentReleaseTrack.PENDING_ANNOUNCEMENT) {
+                    throw new BadRequestException(
+                            "APPROVE_ANNOUNCEMENT is only valid for PENDING_ANNOUNCEMENT items (current track: " + track + ")");
+                }
+                item.setContentReleaseTrack(ContentReleaseTrack.ANNOUNCED);
+                item.setStatus(PublishStatus.DRAFT);
+                sectionItemRepository.save(item);
+                reviewLogRepository.save(ReviewLog.builder()
+                        .course(course).item(item).reviewerId(actorId)
+                        .previousStatus(PublishStatus.IN_REVIEW).newStatus(PublishStatus.DRAFT)
+                        .feedbackComments(req.getReason()).build());
+                auditLogService.log(actorId, "ITEM_ANNOUNCEMENT_APPROVED", "ITEM", itemId.toString(),
+                        Map.of(), ipAddress);
             }
-            item.setStatus(PublishStatus.NEEDS_REVISION);
-            sectionItemRepository.save(item);
-
-            reviewLogRepository.save(ReviewLog.builder()
-                    .course(course)
-                    .item(item)
-                    .reviewerId(actorId)
-                    .previousStatus(PublishStatus.IN_REVIEW)
-                    .newStatus(PublishStatus.NEEDS_REVISION)
-                    .feedbackComments(req.getReason())
-                    .build());
-
-            auditLogService.log(actorId, "ITEM_REVISION_REQUESTED", "ITEM", itemId.toString(),
-                    Map.of("reason", req.getReason()), ipAddress);
+            case "REQUEST_REVISION" -> {
+                if (req.getReason() == null || req.getReason().isBlank()) {
+                    throw new BadRequestException("Reason is required for REQUEST_REVISION");
+                }
+                if (track == ContentReleaseTrack.PENDING_ANNOUNCEMENT) {
+                    item.setContentReleaseTrack(ContentReleaseTrack.SCHEDULED);
+                } else if (track != ContentReleaseTrack.DIRECT && track != ContentReleaseTrack.ANNOUNCED) {
+                    throw new BadRequestException(
+                            "REQUEST_REVISION is not valid for track: " + track);
+                }
+                item.setStatus(PublishStatus.NEEDS_REVISION);
+                sectionItemRepository.save(item);
+                reviewLogRepository.save(ReviewLog.builder()
+                        .course(course).item(item).reviewerId(actorId)
+                        .previousStatus(PublishStatus.IN_REVIEW).newStatus(PublishStatus.NEEDS_REVISION)
+                        .feedbackComments(req.getReason()).build());
+                auditLogService.log(actorId, "ITEM_REVISION_REQUESTED", "ITEM", itemId.toString(),
+                        Map.of("reason", req.getReason()), ipAddress);
+            }
         }
+    }
+
+    @Transactional
+    public void updateSchedule(Long itemId, AdminScheduleRequest req, UUID actorId) {
+        SectionItem item = sectionItemRepository.findById(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
+
+        if (item.getStatus() != PublishStatus.PUBLISHED) {
+            throw new BadRequestException("Item must be PUBLISHED to update its schedule (current status: " + item.getStatus() + ")");
+        }
+
+        item.setAvailableAt(req.getAvailableAt());
+        sectionItemRepository.save(item);
+
+        String detail = req.getAvailableAt() != null ? req.getAvailableAt().toString() : "immediate";
+        auditLogService.log(actorId, "ITEM_SCHEDULE_UPDATED", "ITEM", itemId.toString(),
+                Map.of("availableAt", detail), null);
+    }
+
+    // -------------------------------------------------------------------------
+    // Private helpers
+    // -------------------------------------------------------------------------
+
+    private void publishSection(SectionItem item) {
+        if (item.getSection().getStatus() != PublishStatus.PUBLISHED) {
+            item.getSection().setStatus(PublishStatus.PUBLISHED);
+        }
+    }
+
+    private boolean isContentComplete(SectionItem item) {
+        return switch (item.getItemType()) {
+            case VIDEO -> videoContentRepository.findByItemId(item.getId())
+                    .map(vc -> vc.getMediaAssetId() != null)
+                    .orElse(false);
+            case RESOURCE -> resourceContentRepository.findByItemId(item.getId())
+                    .map(rc -> rc.getFileUrl() != null)
+                    .orElse(false);
+            case QUIZ, CODING_TASK -> true;
+        };
     }
 }

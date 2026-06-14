@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.OffsetDateTime;
+
 @Getter
 @Setter
 @Builder
@@ -25,4 +27,10 @@ public class SectionItemResponse {
 
     @Schema(description = "Current publish status", example = "DRAFT")
     private String status;
+
+    @Schema(description = "Release track", example = "DIRECT")
+    private String contentReleaseTrack;
+
+    @Schema(description = "Planned release date. Null means immediately on publish.")
+    private OffsetDateTime availableAt;
 }

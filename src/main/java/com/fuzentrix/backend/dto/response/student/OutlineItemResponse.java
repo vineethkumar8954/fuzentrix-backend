@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.OffsetDateTime;
+
 @Getter
 @Setter
 @Builder
@@ -23,4 +25,7 @@ public class OutlineItemResponse {
 
     // RESOURCE only
     private ResourceType resourceType;
+
+    private String lockReason;
+    private OffsetDateTime availableAt;
 }

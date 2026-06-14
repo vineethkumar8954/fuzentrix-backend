@@ -52,7 +52,7 @@ public class InstructorCourseService {
                 .status(PublishStatus.DRAFT)
                 .unlockStrategy(req.getUnlockStrategy() != null
                         ? req.getUnlockStrategy()
-                        : CourseUnlockStrategy.SEQUENTIAL)
+                        : CourseUnlockStrategy.OPEN_ALL)
                 .build();
         course.setCreatedBy(userId);
         course.setUpdatedBy(userId);

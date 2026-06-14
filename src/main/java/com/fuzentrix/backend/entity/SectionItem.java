@@ -1,8 +1,10 @@
 package com.fuzentrix.backend.entity;
 
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.ItemType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import jakarta.persistence.*;
+import java.time.OffsetDateTime;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -46,6 +48,14 @@ public class SectionItem extends BaseAuditEntity {
     @Column(name = "is_deleted")
     @Builder.Default
     private Boolean isDeleted = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "content_release_track", nullable = false)
+    @Builder.Default
+    private ContentReleaseTrack contentReleaseTrack = ContentReleaseTrack.DIRECT;
+
+    @Column(name = "available_at")
+    private OffsetDateTime availableAt;
 
     // One-to-One content links
     @OneToOne(mappedBy = "item", fetch = FetchType.LAZY)

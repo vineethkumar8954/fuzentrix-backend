@@ -227,18 +227,6 @@ public class AuthService {
                 sessionRepository.save(s);
                 clearActiveStudentSessionIfCurrent(refreshToken, s);
             });
-            try {
-                String userEmail = jwtService.extractUsername(refreshToken);
-                userRepository.findByEmail(userEmail).ifPresent(user -> {
-                    boolean isStudent = user.getRoles().stream()
-                            .anyMatch(r -> r.getName().equals("STUDENT"));
-                    if (isStudent) {
-                        redisSessionService.deleteActiveSession(user.getId().toString());
-                    }
-                });
-            } catch (Exception e) {
-                // Ignore errors to ensure cookies are always cleared on logout
-            }
         }
 
         // Clear cookies regardless of whether a session was found

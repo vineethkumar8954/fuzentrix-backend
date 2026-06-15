@@ -185,6 +185,7 @@ public class AuthService {
             session.ifPresent(s -> {
                 s.setIsRevoked(true);
                 sessionRepository.save(s);
+                clearActiveStudentSessionIfCurrent(refreshToken, s);
             });
         }
 
@@ -198,6 +199,26 @@ public class AuthService {
 
         response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+    }
+
+    private void clearActiveStudentSessionIfCurrent(String refreshToken, UserSession session) {
+        try {
+            User user = session.getUser();
+            boolean isStudent = user.getRoles().stream()
+                    .anyMatch(r -> r.getName().equals("STUDENT"));
+            if (!isStudent) {
+                return;
+            }
+
+            String userId = user.getId().toString();
+            String sessionId = jwtService.extractSessionId(refreshToken);
+            String activeSessionId = redisSessionService.getActiveSession(userId);
+            if (sessionId != null && sessionId.equals(activeSessionId)) {
+                redisSessionService.deleteActiveSession(userId);
+            }
+        } catch (Exception e) {
+            // Ignore errors to ensure cookies are always cleared on logout
+        }
     }
 
     // ─── Private Helpers ────────────────────────────────────────────────────────

@@ -15,7 +15,7 @@ logging:
     com.fuzentrix.backend.util.RequestLoggingFilter: INFO
 
 cdn:
-  base-url: ${CDN_BASE_URL:http://localhost:9000/fuzentrix}
+ base-url: http://localhost:9000/fuzentrix  # TODO: replace with R2 non-prod public URL when CDN is configured
 
 
 

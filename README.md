@@ -31,6 +31,10 @@ This will start:
 - **Redis 7** on port `6379`
 - **Mailpit SMTP** on port `1025`
 - **Mailpit UI** on port `8025`
+- **Judge0 CE Server** on port `2358` (code execution API)
+- **Judge0 CE Worker** (background sandbox runner, no port)
+
+> **macOS Docker Desktop warning:** Judge0 requires Linux cgroup v1 which Docker Desktop does not provide. Use **[OrbStack](https://orbstack.dev/)** or Colima instead. See [JUDGE0_SETUP.md](JUDGE0_SETUP.md) for full details.
 
 ### 2. Run the Spring Boot Application
 Once the infrastructure is up, simply start the Spring application:

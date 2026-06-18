@@ -4,6 +4,10 @@ spring:
   profile:
     active: dev
 
+  threads:
+    virtual:
+      enabled: true
+
   jackson:
     parser:
       allow-unquoted-control-chars: true
@@ -123,6 +127,14 @@ app:
       ip-window-seconds: ${APP_PASSWORD_RESET_IP_WINDOW_SECONDS:900}
       email-max-per-window: ${APP_PASSWORD_RESET_EMAIL_MAX_PER_WINDOW:3}
       email-window-seconds: ${APP_PASSWORD_RESET_EMAIL_WINDOW_SECONDS:900}
+  judge0:
+    base-url: ${JUDGE0_BASE_URL:http://localhost:2358}
+    auth-token: ${JUDGE0_AUTH_TOKEN:}
+    connect-timeout-seconds: 5
+    read-timeout-seconds: 30
+    practice-time-limit-seconds: 5
+    practice-memory-limit-kb: 131072
+    practice-exec-rate-limit: 10
   mail:
     provider: ${APP_MAIL_PROVIDER:smtp}
     from: ${APP_MAIL_FROM:no-reply@localhost}

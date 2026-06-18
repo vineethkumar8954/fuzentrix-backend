@@ -75,10 +75,10 @@ server:
 
 cloudflare:
   r2:
-    endpoint: http://localhost:9000
-    access-key: minio
-    secret-key: minio123
-    bucket-name: fuzentrix
+    endpoint: ${R2_ENDPOINT:https://945b72049a147b5fa4d1eb7ce242160e.r2.cloudflarestorage.com}
+    access-key: ${R2_ACCESS_KEY:a1c2997a8af517781cb47ee776d40b75}
+    secret-key: ${R2_SECRET_KEY:bb9c0d48dbb0b03d40f522b0735acc2d15699ed27b8580db179e0e8b6269099f}
+    bucket-name: ${R2_BUCKET_NAME:fuzentrix-asset-non-prod}
     region: auto
 
 app:
@@ -144,6 +144,8 @@ video:
   transcode-poll-interval-ms: 30000   # 30 s — scheduler checks for UPLOADED assets
 
 cdn:
-  base-url: http://localhost:9000/fuzentrix  # local MinIO default; overridden per profile
+  # Localhost playback uses the backend HLS proxy so private R2 objects can be streamed
+  # without requiring a public R2 custom domain during development.
+  base-url: ${CDN_BASE_URL:http://localhost:8080/api/v1/media/hls}
   token-secret: ${CDN_TOKEN_SECRET:change-me-in-production}
   token-ttl-seconds: 1800             # 30 minutes — client must refresh before expiry

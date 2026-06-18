@@ -15,7 +15,9 @@ logging:
     com.fuzentrix.backend.util.RequestLoggingFilter: INFO
 
 cdn:
-  base-url: http://localhost:9000/fuzentrix  # TODO: replace with R2 non-prod public URL when CDN is configured
+  # Localhost playback uses the backend HLS proxy so private R2 objects can be streamed
+  # without requiring a public R2 custom domain during development.
+  base-url: http://localhost:8080/api/v1/media/hls
 
 cloudflare:
   r2:

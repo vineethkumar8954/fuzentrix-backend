@@ -188,18 +188,42 @@ public class S3StorageService implements StorageService {
     @Override
     public void uploadFile(Path file, String key) {
         try {
-            String contentType = Files.probeContentType(file);
             s3Client.putObject(
                     PutObjectRequest.builder()
                             .bucket(bucketName).key(key)
-                            .contentType(contentType != null ? contentType : "application/octet-stream")
+                            .contentType(contentTypeForKey(key))
                             .build(),
                     RequestBody.fromFile(file)
             );
             log.debug("Uploaded file {} to key={}", file.getFileName(), key);
-        } catch (IOException | SdkException e) {
+        } catch (SdkException e) {
             log.error("uploadFile failed for key={}: {}", key, e.getMessage());
             throw new StorageException("Failed to upload file: " + file.getFileName(), e);
+        }
+    }
+
+    private String contentTypeForKey(String key) {
+        String lower = key.toLowerCase();
+        if (lower.endsWith(".m3u8")) {
+            return "application/vnd.apple.mpegurl";
+        }
+        if (lower.endsWith(".ts")) {
+            return "video/mp2t";
+        }
+        if (lower.endsWith(".mp4")) {
+            return "video/mp4";
+        }
+        if (lower.endsWith(".webm")) {
+            return "video/webm";
+        }
+        if (lower.endsWith(".mov")) {
+            return "video/quicktime";
+        }
+        try {
+            String contentType = Files.probeContentType(Path.of(key));
+            return contentType != null ? contentType : "application/octet-stream";
+        } catch (IOException ignored) {
+            return "application/octet-stream";
         }
     }
 

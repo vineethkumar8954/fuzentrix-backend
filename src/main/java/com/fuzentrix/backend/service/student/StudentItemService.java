@@ -15,6 +15,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -93,8 +95,8 @@ public class StudentItemService {
             throw new ConflictException("Video is still processing");
         }
 
-        String manifestUrl = cdnBaseUrl + "/" + videoContent.getS3Key();
         StreamTokenService.StreamToken streamToken = streamTokenService.generate(mediaAsset.getPublicId());
+        String manifestUrl = buildManifestUrl(videoContent.getS3Key(), mediaAsset.getPublicId(), streamToken.expiry());
 
         return StudentStreamUrlResponse.builder()
                 .manifestUrl(manifestUrl)
@@ -102,6 +104,18 @@ public class StudentItemService {
                 .expiry(streamToken.expiry())
                 .refreshUrl("/api/v1/student/courses/" + courseId + "/items/" + itemId + "/stream")
                 .build();
+    }
+
+    private String buildManifestUrl(String manifestKey, UUID assetId, long expiry) {
+        String base = cdnBaseUrl.endsWith("/") ? cdnBaseUrl.substring(0, cdnBaseUrl.length() - 1) : cdnBaseUrl;
+        if (base.endsWith("/api/v1/media/hls")) {
+            return base + "?key=" + encode(manifestKey) + "&assetId=" + assetId + "&exp=" + expiry;
+        }
+        return base + "/" + manifestKey + "?assetId=" + assetId + "&exp=" + expiry;
+    }
+
+    private String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     // ---------------------------------------------------------------

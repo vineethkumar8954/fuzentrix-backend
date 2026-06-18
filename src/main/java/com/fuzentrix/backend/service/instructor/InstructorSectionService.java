@@ -77,14 +77,12 @@ public class InstructorSectionService {
         authHelper.loadAndAuthorize(courseId, userId);
         CourseSection section = resourceValidator.validateSection(sectionId, courseId);
 
-        OffsetDateTime now = OffsetDateTime.now();
-        itemRepository.softDeleteBySectionId(sectionId, now, userId);
+        if (section.getStatus() == PublishStatus.PENDING_DELETE) {
+            throw new BadRequestException("Section deletion is already pending review.");
+        }
 
-        section.setIsDeleted(true);
-        section.setSortOrder(null);
+        section.setStatus(PublishStatus.PENDING_DELETE);
         section.setUpdatedBy(userId);
-        section.setDeletedAt(now);
-        section.setDeletedBy(userId);
         sectionRepository.save(section);
     }
 

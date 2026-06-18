@@ -1,9 +1,11 @@
 package com.fuzentrix.backend.controller.admin;
 
 import com.fuzentrix.backend.dto.request.admin.AdminCourseStatusRequest;
+import com.fuzentrix.backend.dto.request.admin.AdminItemStatusRequest;
 import com.fuzentrix.backend.dto.response.admin.AdminCourseDetailResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminCourseSummaryResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminReviewHistoryItemResponse;
+import com.fuzentrix.backend.dto.response.admin.AdminSectionDeletionQueueResponse;
 import com.fuzentrix.backend.dto.common.ApiRequest;
 import com.fuzentrix.backend.dto.common.ApiResult;
 import com.fuzentrix.backend.security.CustomUserDetails;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -54,6 +57,12 @@ public class AdminCourseController {
 
         return ResponseEntity.ok(ApiResult.ok(
                 courseService.listCourses(search, status, authorId, isDeleted, page, size, sortBy, sortDir)));
+    }
+
+    @GetMapping("/sections/deletion-queue")
+    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
+    public ResponseEntity<ApiResult<List<AdminSectionDeletionQueueResponse>>> getSectionDeletionQueue() {
+        return ResponseEntity.ok(ApiResult.ok(courseService.getSectionDeletionQueue()));
     }
 
     // NOTE: /review-queue must be declared BEFORE /{courseId} to avoid path conflict
@@ -111,6 +120,21 @@ public class AdminCourseController {
         String ip = principalHelper.getIpAddress(httpRequest);
         return ResponseEntity.ok(ApiResult.ok(
                 courseService.restoreCourse(courseId, currentUser.getId(), ip)));
+    }
+
+    @PatchMapping("/{courseId}/sections/{sectionId}/status")
+    @PreAuthorize("hasAuthority('COURSE_REVIEW')")
+    public ResponseEntity<ApiResult<Void>> updateSectionStatus(
+            @PathVariable UUID courseId,
+            @PathVariable Long sectionId,
+            @RequestBody @Valid ApiRequest<AdminItemStatusRequest> request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            HttpServletRequest httpRequest) {
+
+        String ip = principalHelper.getIpAddress(httpRequest);
+        courseService.updateSectionStatus(courseId, sectionId, request.getInputData(), currentUser.getId(), ip);
+        return ResponseEntity.ok(ApiResult.<Void>builder()
+                .success(true).statusCode(200).message("Section status updated").build());
     }
 
 }

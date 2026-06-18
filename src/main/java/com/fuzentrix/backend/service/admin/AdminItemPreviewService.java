@@ -20,11 +20,14 @@ import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.VideoContentRepository;
 import com.fuzentrix.backend.service.StorageService;
 import com.fuzentrix.backend.service.media.StreamTokenService;
+import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +45,7 @@ public class AdminItemPreviewService {
     private final MediaAssetRepository mediaAssetRepository;
     private final StorageService storageService;
     private final StreamTokenService streamTokenService;
+    private final S3KeyGenerator s3KeyGenerator;
 
     @Value("${cdn.base-url}")
     private String cdnBaseUrl;
@@ -82,9 +86,9 @@ public class AdminItemPreviewService {
                     .orElse(null);
             if (mediaAsset != null) {
                 mediaAssetPublicId = mediaAsset.getPublicId();
-                if (mediaAsset.getUploadStatus() == UploadStatus.READY && videoContent.getS3Key() != null) {
-                    manifestUrl = cdnBaseUrl + "/" + videoContent.getS3Key();
+                if (mediaAsset.getUploadStatus() == UploadStatus.READY) {
                     StreamTokenService.StreamToken streamToken = streamTokenService.generate(mediaAsset.getPublicId());
+                    manifestUrl = buildManifestUrl(manifestKeyFor(mediaAsset), mediaAsset.getPublicId(), streamToken.expiry());
                     token = streamToken.token();
                     expiry = streamToken.expiry();
                 }
@@ -98,6 +102,25 @@ public class AdminItemPreviewService {
                 .token(token)
                 .expiry(expiry)
                 .build();
+    }
+
+    private String buildManifestUrl(String manifestKey, UUID assetId, long expiry) {
+        String base = cdnBaseUrl.endsWith("/") ? cdnBaseUrl.substring(0, cdnBaseUrl.length() - 1) : cdnBaseUrl;
+        if (base.endsWith("/api/v1/media/hls")) {
+            return base + "?key=" + encode(manifestKey) + "&assetId=" + assetId + "&exp=" + expiry;
+        }
+        return base + "/" + manifestKey + "?assetId=" + assetId + "&exp=" + expiry;
+    }
+
+    private String manifestKeyFor(MediaAsset mediaAsset) {
+        if (mediaAsset.getManifestKey() != null && !mediaAsset.getManifestKey().isBlank()) {
+            return mediaAsset.getManifestKey();
+        }
+        return s3KeyGenerator.generateHlsPrefix(mediaAsset.getCourseId(), mediaAsset.getPublicId()) + "master.m3u8";
+    }
+
+    private String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private AdminItemPreviewResponse.ResourcePreview buildResourcePreview(SectionItem item) {

@@ -9,6 +9,7 @@ import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.*;
 import com.fuzentrix.backend.service.S3StorageService;
 import com.fuzentrix.backend.service.media.StreamTokenService;
+import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +39,7 @@ public class StudentItemService {
     private final StreamTokenService streamTokenService;
     private final MediaAssetRepository mediaAssetRepository;
     private final ProgressRecalculationService progressRecalcService;
+    private final S3KeyGenerator s3KeyGenerator;
 
     @Value("${cdn.base-url}")
     private String cdnBaseUrl;
@@ -96,7 +98,8 @@ public class StudentItemService {
         }
 
         StreamTokenService.StreamToken streamToken = streamTokenService.generate(mediaAsset.getPublicId());
-        String manifestUrl = buildManifestUrl(videoContent.getS3Key(), mediaAsset.getPublicId(), streamToken.expiry());
+        String manifestKey = manifestKeyFor(mediaAsset);
+        String manifestUrl = buildManifestUrl(manifestKey, mediaAsset.getPublicId(), streamToken.expiry());
 
         return StudentStreamUrlResponse.builder()
                 .manifestUrl(manifestUrl)
@@ -112,6 +115,13 @@ public class StudentItemService {
             return base + "?key=" + encode(manifestKey) + "&assetId=" + assetId + "&exp=" + expiry;
         }
         return base + "/" + manifestKey + "?assetId=" + assetId + "&exp=" + expiry;
+    }
+
+    private String manifestKeyFor(MediaAsset mediaAsset) {
+        if (mediaAsset.getManifestKey() != null && !mediaAsset.getManifestKey().isBlank()) {
+            return mediaAsset.getManifestKey();
+        }
+        return s3KeyGenerator.generateHlsPrefix(mediaAsset.getCourseId(), mediaAsset.getPublicId()) + "master.m3u8";
     }
 
     private String encode(String value) {

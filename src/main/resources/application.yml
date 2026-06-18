@@ -144,8 +144,8 @@ video:
   transcode-poll-interval-ms: 30000   # 30 s — scheduler checks for UPLOADED assets
 
 cdn:
-  # Localhost playback uses the backend HLS proxy so private R2 objects can be streamed
-  # without requiring a public R2 custom domain during development.
-  base-url: ${CDN_BASE_URL:http://localhost:8080/api/v1/media/hls}
+  # Same-origin playback goes through the frontend /api proxy, which forwards to
+  # the backend HLS proxy for private R2 objects.
+  base-url: ${CDN_BASE_URL:/api/v1/media/hls}
   token-secret: ${CDN_TOKEN_SECRET:change-me-in-production}
   token-ttl-seconds: 1800             # 30 minutes — client must refresh before expiry

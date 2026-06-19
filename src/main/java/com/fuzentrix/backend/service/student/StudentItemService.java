@@ -9,12 +9,15 @@ import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.*;
 import com.fuzentrix.backend.service.S3StorageService;
 import com.fuzentrix.backend.service.media.StreamTokenService;
+import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -36,6 +39,7 @@ public class StudentItemService {
     private final StreamTokenService streamTokenService;
     private final MediaAssetRepository mediaAssetRepository;
     private final ProgressRecalculationService progressRecalcService;
+    private final S3KeyGenerator s3KeyGenerator;
 
     @Value("${cdn.base-url}")
     private String cdnBaseUrl;
@@ -93,8 +97,9 @@ public class StudentItemService {
             throw new ConflictException("Video is still processing");
         }
 
-        String manifestUrl = cdnBaseUrl + "/" + videoContent.getS3Key();
         StreamTokenService.StreamToken streamToken = streamTokenService.generate(mediaAsset.getPublicId());
+        String manifestKey = manifestKeyFor(mediaAsset);
+        String manifestUrl = buildManifestUrl(manifestKey, mediaAsset.getPublicId(), streamToken.expiry());
 
         return StudentStreamUrlResponse.builder()
                 .manifestUrl(manifestUrl)
@@ -102,6 +107,25 @@ public class StudentItemService {
                 .expiry(streamToken.expiry())
                 .refreshUrl("/api/v1/student/courses/" + courseId + "/items/" + itemId + "/stream")
                 .build();
+    }
+
+    private String buildManifestUrl(String manifestKey, UUID assetId, long expiry) {
+        String base = cdnBaseUrl.endsWith("/") ? cdnBaseUrl.substring(0, cdnBaseUrl.length() - 1) : cdnBaseUrl;
+        if (base.endsWith("/api/v1/media/hls")) {
+            return base + "?key=" + encode(manifestKey) + "&assetId=" + assetId + "&exp=" + expiry;
+        }
+        return base + "/" + manifestKey + "?assetId=" + assetId + "&exp=" + expiry;
+    }
+
+    private String manifestKeyFor(MediaAsset mediaAsset) {
+        if (mediaAsset.getManifestKey() != null && !mediaAsset.getManifestKey().isBlank()) {
+            return mediaAsset.getManifestKey();
+        }
+        return s3KeyGenerator.generateHlsPrefix(mediaAsset.getCourseId(), mediaAsset.getPublicId()) + "master.m3u8";
+    }
+
+    private String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     // ---------------------------------------------------------------

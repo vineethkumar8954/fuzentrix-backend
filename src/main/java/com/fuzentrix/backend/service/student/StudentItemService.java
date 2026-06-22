@@ -166,7 +166,8 @@ public class StudentItemService {
         if (item.getStatus() != PublishStatus.PUBLISHED) {
             throw new ResourceNotFoundException("Item not found");
         }
-        if (item.getSection().getStatus() != PublishStatus.PUBLISHED
+        if ((item.getSection().getStatus() != PublishStatus.PUBLISHED
+                && item.getSection().getStatus() != PublishStatus.PENDING_DELETE)
                 || Boolean.TRUE.equals(item.getSection().getIsDeleted())) {
             throw new ResourceNotFoundException("Item not found");
         }

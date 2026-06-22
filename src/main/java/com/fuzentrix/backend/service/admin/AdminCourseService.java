@@ -199,6 +199,7 @@ public class AdminCourseService {
             if (course.getStatus() != PublishStatus.PENDING_DELETE) {
                 throw new BadRequestException("Only PENDING_DELETE courses can be approved for deletion");
             }
+            course.setStatus(PublishStatus.DRAFT);
             course.setIsDeleted(true);
             course.setDeletedAt(java.time.OffsetDateTime.now());
             course.setDeletedBy(actorId);
@@ -209,7 +210,7 @@ public class AdminCourseService {
                     .course(course)
                     .reviewerId(actorId)
                     .previousStatus(PublishStatus.PENDING_DELETE)
-                    .newStatus(PublishStatus.PENDING_DELETE)
+                    .newStatus(PublishStatus.DRAFT)
                     .feedbackComments(req.getReason())
                     .build());
             auditLogService.log(actorId, "COURSE_DELETION_APPROVED", "COURSE", courseId.toString(),

@@ -1,10 +1,13 @@
 package com.fuzentrix.backend.service.admin;
 
 import com.fuzentrix.backend.dto.request.admin.AdminCourseStatusRequest;
+import com.fuzentrix.backend.dto.request.admin.AdminItemStatusRequest;
 import com.fuzentrix.backend.dto.response.admin.AdminCourseDetailResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminCourseSummaryResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminReviewHistoryItemResponse;
+import com.fuzentrix.backend.dto.response.admin.AdminSectionDeletionQueueResponse;
 import com.fuzentrix.backend.entity.Course;
+import com.fuzentrix.backend.entity.CourseSection;
 import com.fuzentrix.backend.entity.ReviewLog;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
@@ -13,6 +16,7 @@ import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import com.fuzentrix.backend.repository.CourseRepository;
+import com.fuzentrix.backend.repository.CourseSectionRepository;
 import com.fuzentrix.backend.repository.EnrollmentRepository;
 import com.fuzentrix.backend.repository.ReviewLogRepository;
 import com.fuzentrix.backend.repository.SectionItemRepository;
@@ -44,6 +48,7 @@ public class AdminCourseService {
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("createdAt", "title", "status", "updatedAt");
 
     private final CourseRepository courseRepository;
+    private final CourseSectionRepository courseSectionRepository;
     private final SectionItemRepository sectionItemRepository;
     private final ReviewLogRepository reviewLogRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -129,9 +134,9 @@ public class AdminCourseService {
             UUID courseId, AdminCourseStatusRequest req, UUID actorId, String ipAddress) {
 
         String action = req.getAction().toUpperCase();
-        if (!Set.of("PUBLISH", "UNPUBLISH").contains(action)) {
+        if (!Set.of("PUBLISH", "UNPUBLISH", "APPROVE_CREATE", "REJECT_CREATE", "APPROVE_DELETE", "REJECT_DELETE").contains(action)) {
             throw new BadRequestException(
-                    "Unknown action: " + req.getAction() + ". Allowed: PUBLISH, UNPUBLISH");
+                    "Unknown action: " + req.getAction() + ". Allowed: PUBLISH, UNPUBLISH, APPROVE_CREATE, REJECT_CREATE, APPROVE_DELETE, REJECT_DELETE");
         }
 
         Course course = courseRepository.findById(courseId)
@@ -151,7 +156,7 @@ public class AdminCourseService {
             courseRepository.save(course);
             auditLogService.log(actorId, "COURSE_PUBLISHED", "COURSE", courseId.toString(), Map.of(), ipAddress);
 
-        } else {
+        } else if (action.equals("UNPUBLISH")) {
             if (course.getStatus() != PublishStatus.PUBLISHED) {
                 throw new BadRequestException("Only PUBLISHED courses can be unpublished");
             }
@@ -160,6 +165,71 @@ public class AdminCourseService {
             Map<String, Object> meta = req.getReason() != null
                     ? Map.of("reason", req.getReason()) : Map.of();
             auditLogService.log(actorId, "COURSE_UNPUBLISHED", "COURSE", courseId.toString(), meta, ipAddress);
+        } else if (action.equals("APPROVE_CREATE")) {
+            if (course.getStatus() != PublishStatus.PENDING_CREATE) {
+                throw new BadRequestException("Only PENDING_CREATE courses can be approved for creation");
+            }
+            course.setStatus(PublishStatus.DRAFT);
+            courseRepository.save(course);
+            reviewLogRepository.save(ReviewLog.builder()
+                    .course(course)
+                    .reviewerId(actorId)
+                    .previousStatus(PublishStatus.PENDING_CREATE)
+                    .newStatus(PublishStatus.DRAFT)
+                    .feedbackComments(req.getReason())
+                    .build());
+            auditLogService.log(actorId, "COURSE_CREATION_APPROVED", "COURSE", courseId.toString(),
+                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
+        } else if (action.equals("REJECT_CREATE")) {
+            if (course.getStatus() != PublishStatus.PENDING_CREATE) {
+                throw new BadRequestException("Only PENDING_CREATE courses can be rejected for creation");
+            }
+            course.setStatus(PublishStatus.REJECTED);
+            courseRepository.save(course);
+            reviewLogRepository.save(ReviewLog.builder()
+                    .course(course)
+                    .reviewerId(actorId)
+                    .previousStatus(PublishStatus.PENDING_CREATE)
+                    .newStatus(PublishStatus.REJECTED)
+                    .feedbackComments(req.getReason())
+                    .build());
+            auditLogService.log(actorId, "COURSE_CREATION_REJECTED", "COURSE", courseId.toString(),
+                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
+        } else if (action.equals("APPROVE_DELETE")) {
+            if (course.getStatus() != PublishStatus.PENDING_DELETE) {
+                throw new BadRequestException("Only PENDING_DELETE courses can be approved for deletion");
+            }
+            course.setStatus(PublishStatus.DRAFT);
+            course.setIsDeleted(true);
+            course.setDeletedAt(java.time.OffsetDateTime.now());
+            course.setDeletedBy(actorId);
+            enrollmentRepository.revokeAllActiveForCourse(
+                    courseId, EnrollmentStatus.ACTIVE, EnrollmentStatus.REVOKED);
+            courseRepository.save(course);
+            reviewLogRepository.save(ReviewLog.builder()
+                    .course(course)
+                    .reviewerId(actorId)
+                    .previousStatus(PublishStatus.PENDING_DELETE)
+                    .newStatus(PublishStatus.DRAFT)
+                    .feedbackComments(req.getReason())
+                    .build());
+            auditLogService.log(actorId, "COURSE_DELETION_APPROVED", "COURSE", courseId.toString(),
+                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
+        } else if (action.equals("REJECT_DELETE")) {
+            if (course.getStatus() != PublishStatus.PENDING_DELETE) {
+                throw new BadRequestException("Only PENDING_DELETE courses can be rejected for deletion");
+            }
+            course.setStatus(PublishStatus.DRAFT);
+            courseRepository.save(course);
+            reviewLogRepository.save(ReviewLog.builder()
+                    .course(course)
+                    .reviewerId(actorId)
+                    .previousStatus(PublishStatus.PENDING_DELETE)
+                    .newStatus(PublishStatus.DRAFT)
+                    .feedbackComments(req.getReason())
+                    .build());
+            auditLogService.log(actorId, "COURSE_DELETION_REJECTED", "COURSE", courseId.toString(),
+                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
         }
 
         return getCourseDetail(courseId);
@@ -294,5 +364,77 @@ public class AdminCourseService {
                 row[1] != null ? ((Number) row[1]).longValue() : 0L,
                 row[2] != null ? ((Number) row[2]).longValue() : 0L
         };
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminSectionDeletionQueueResponse> getSectionDeletionQueue() {
+        List<CourseSection> sections = courseSectionRepository.findAllByStatusWithCourseAndAuthor(PublishStatus.PENDING_DELETE);
+        return sections.stream().map(cs -> {
+            Course c = cs.getCourse();
+            User author = c.getAuthor();
+            UserProfile profile = author.getUserProfile();
+            return AdminSectionDeletionQueueResponse.builder()
+                    .sectionId(cs.getId())
+                    .sectionTitle(cs.getTitle())
+                    .courseId(c.getId())
+                    .courseTitle(c.getTitle())
+                    .authorFullName(profile != null ? profile.getFullName() : author.getEmail())
+                    .updatedAt(cs.getUpdatedAt())
+                    .build();
+        }).toList();
+    }
+
+    @Transactional
+    public void updateSectionStatus(
+            UUID courseId, Long sectionId, AdminItemStatusRequest req, UUID actorId, String ipAddress) {
+
+        String action = req.getAction().toUpperCase();
+        if (!Set.of("APPROVE_DELETE", "REJECT_DELETE").contains(action)) {
+            throw new BadRequestException("Unknown action: " + req.getAction() + ". Allowed: APPROVE_DELETE, REJECT_DELETE");
+        }
+
+        CourseSection section = courseSectionRepository.findByIdAndCourseIdAndIsDeletedFalse(sectionId, courseId)
+                .orElseThrow(() -> new ResourceNotFoundException("Section not found"));
+
+        if (section.getStatus() != PublishStatus.PENDING_DELETE) {
+            throw new BadRequestException("Section is not PENDING_DELETE");
+        }
+
+        if (action.equals("APPROVE_DELETE")) {
+            OffsetDateTime now = OffsetDateTime.now();
+            sectionItemRepository.softDeleteBySectionId(sectionId, now, actorId);
+
+            section.setIsDeleted(true);
+            section.setSortOrder(null);
+            section.setUpdatedBy(actorId);
+            section.setDeletedAt(now);
+            section.setDeletedBy(actorId);
+            courseSectionRepository.save(section);
+
+            reviewLogRepository.save(ReviewLog.builder()
+                    .course(section.getCourse())
+                    .reviewerId(actorId)
+                    .previousStatus(PublishStatus.PENDING_DELETE)
+                    .newStatus(PublishStatus.PENDING_DELETE)
+                    .feedbackComments(req.getReason())
+                    .build());
+
+            auditLogService.log(actorId, "SECTION_DELETION_APPROVED", "SECTION", sectionId.toString(),
+                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
+        } else if (action.equals("REJECT_DELETE")) {
+            section.setStatus(PublishStatus.DRAFT);
+            courseSectionRepository.save(section);
+
+            reviewLogRepository.save(ReviewLog.builder()
+                    .course(section.getCourse())
+                    .reviewerId(actorId)
+                    .previousStatus(PublishStatus.PENDING_DELETE)
+                    .newStatus(PublishStatus.DRAFT)
+                    .feedbackComments(req.getReason())
+                    .build());
+
+            auditLogService.log(actorId, "SECTION_DELETION_REJECTED", "SECTION", sectionId.toString(),
+                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
+        }
     }
 }

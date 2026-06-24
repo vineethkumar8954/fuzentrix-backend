@@ -55,7 +55,7 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
           AND si.isDeleted = false
           AND si.status = :published
           AND cs.isDeleted = false
-          AND cs.status = :published
+          AND cs.status IN (:published, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE)
         ORDER BY cs.sortOrder ASC, si.sortOrder ASC
         """)
     List<SectionItem> findPublishedItemsForCourse(
@@ -70,7 +70,7 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
           AND cs.isDeleted = false
           AND si.itemType <> :codingTask
           AND (
-            (cs.status = :published AND si.status = :published)
+            (cs.status IN (:published, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE) AND si.status = :published)
             OR si.contentReleaseTrack IN :announcedTracks
           )
         """)
@@ -87,7 +87,8 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
           AND si.isDeleted = false
           AND cs.isDeleted = false
           AND (
-            (cs.status = :publishedStatus AND si.status = :publishedStatus)
+            (cs.status IN (:publishedStatus, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE)
+             AND si.status = :publishedStatus)
             OR si.contentReleaseTrack IN :announcedTracks
           )
         ORDER BY cs.sortOrder ASC, si.sortOrder ASC
@@ -104,7 +105,7 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
           AND si.isDeleted = false
           AND si.status = :published
           AND cs.isDeleted = false
-          AND cs.status = :published
+          AND cs.status IN (:published, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE)
           AND (si.availableAt IS NULL OR si.availableAt <= :now)
         ORDER BY cs.sortOrder ASC, si.sortOrder ASC
         """)

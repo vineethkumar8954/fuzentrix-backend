@@ -4,5 +4,8 @@ public enum PublishStatus {
     DRAFT,
     IN_REVIEW,
     NEEDS_REVISION,
-    PUBLISHED
+    PUBLISHED,
+    PENDING_CREATE,
+    PENDING_DELETE,
+    REJECTED
 }

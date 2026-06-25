@@ -51,5 +51,7 @@ public class AdminCourseDetailResponse {
         private final String type;
         private final String status;
         private final Integer sortOrder;
+        private final String contentReleaseTrack;
+        private final OffsetDateTime availableAt;
     }
 }

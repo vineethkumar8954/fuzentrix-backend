@@ -28,6 +28,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -80,8 +82,6 @@ public class AuthService {
                 .anyMatch(r -> r.getName().equals("STUDENT"));
 
         if (isStudent) {
-            // Save active session in Redis
-            redisSessionService.saveActiveSession(user.getId().toString(), sessionId.toString(), refreshExpiration);
             // Revoke all existing active sessions in PostgreSQL
             sessionRepository.revokeAllActiveSessionsForUser(user.getId(), OffsetDateTime.now());
         }
@@ -103,6 +103,14 @@ public class AuthService {
                 .isRevoked(false)
                 .build();
         sessionRepository.save(session);
+
+        if (isStudent) {
+            registerAfterCommit(() -> redisSessionService.saveActiveSession(
+                    user.getId().toString(),
+                    sessionId.toString(),
+                    refreshExpiration
+            ));
+        }
 
         setTokenCookies(httpResponse, accessToken, refreshToken);
     }
@@ -192,9 +200,6 @@ public class AuthService {
 
         // Issue new access + refresh tokens and create a new session
         String newSessionId = UUID.randomUUID().toString();
-        if (isStudent) {
-            redisSessionService.saveActiveSession(user.getId().toString(), newSessionId, refreshExpiration);
-        }
 
         Map<String, Object> extraClaims = new HashMap<>();
         extraClaims.put("sessionId", newSessionId);
@@ -212,6 +217,14 @@ public class AuthService {
                 .isRevoked(false)
                 .build();
         sessionRepository.save(newSession);
+
+        if (isStudent) {
+            registerAfterCommit(() -> redisSessionService.saveActiveSession(
+                    user.getId().toString(),
+                    newSessionId,
+                    refreshExpiration
+            ));
+        }
 
         setTokenCookies(response, newAccessToken, newRefreshToken);
     }
@@ -254,7 +267,7 @@ public class AuthService {
             String sessionId = jwtService.extractSessionId(refreshToken);
             String activeSessionId = redisSessionService.getActiveSession(userId);
             if (sessionId != null && sessionId.equals(activeSessionId)) {
-                redisSessionService.deleteActiveSession(userId);
+                registerAfterCommit(() -> redisSessionService.deleteActiveSession(userId));
             }
         } catch (Exception e) {
             // Ignore errors to ensure cookies are always cleared on logout
@@ -262,6 +275,20 @@ public class AuthService {
     }
 
     // ─── Private Helpers ────────────────────────────────────────────────────────
+
+    private void registerAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
 
     private void setTokenCookies(HttpServletResponse response, String accessToken, String refreshToken) {
         ResponseCookie accessCookie = ResponseCookie.from("access_token", accessToken)

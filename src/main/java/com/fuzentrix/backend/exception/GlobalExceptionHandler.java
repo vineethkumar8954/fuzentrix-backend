@@ -130,6 +130,13 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(503, ex.getMessage()));
     }
 
+    @ExceptionHandler(StorageException.class)
+    public ResponseEntity<ApiResult<Void>> handleStorageUnavailable(StorageException ex) {
+        log.error("Storage operation failed: {}", ex.getMessage(), ex);
+        return ResponseEntity.status(503)
+                .body(ApiResult.error(503, "Upload storage is temporarily unavailable"));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResult<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         log.warn("IllegalArgumentException (not forwarded to client): {}", ex.getMessage());

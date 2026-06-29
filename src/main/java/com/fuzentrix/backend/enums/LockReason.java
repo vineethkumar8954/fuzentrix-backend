@@ -3,5 +3,6 @@ package com.fuzentrix.backend.enums;
 public enum LockReason {
     NONE,
     LOCKED,
-    SCHEDULED
+    SCHEDULED,
+    PREVIEW_LOCKED
 }

@@ -148,4 +148,18 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
         ORDER BY s.sortOrder ASC, si.sortOrder ASC
         """)
     List<SectionItem> findAllByCourseIdAndNotDeleted(@Param("courseId") UUID courseId);
+
+    @Query("""
+        SELECT COUNT(si) FROM SectionItem si
+        JOIN si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.previewEnabled = true
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND cs.status IN (:published, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE)
+        """)
+    long countPreviewEnabledByCourseId(
+            @Param("courseId") UUID courseId,
+            @Param("published") PublishStatus published);
 }

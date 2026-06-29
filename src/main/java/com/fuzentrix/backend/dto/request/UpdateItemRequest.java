@@ -56,4 +56,7 @@ public class UpdateItemRequest {
 
     @Schema(description = "Set true to clear the scheduled release date. Frozen once announced.")
     private boolean clearAvailableAt = false;
+
+    @Schema(description = "Allow this item to be previewed without enrollment. Effective only for VIDEO and RESOURCE items.")
+    private Boolean previewEnabled;
 }

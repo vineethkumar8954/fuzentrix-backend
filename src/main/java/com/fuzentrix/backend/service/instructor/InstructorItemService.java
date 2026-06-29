@@ -99,6 +99,16 @@ public class InstructorItemService {
     public SectionItemResponse updateItem(UUID courseId, Long itemId, UpdateItemRequest req, UUID userId) {
         authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
+
+        // previewEnabled is a metadata-only toggle. PUBLISHED items bypass the mutability
+        // guard for this field so instructors can enable/disable preview without unpublishing.
+        if (req.getPreviewEnabled() != null) {
+            item.setPreviewEnabled(req.getPreviewEnabled());
+            if (item.getStatus() == PublishStatus.PUBLISHED) {
+                return toSectionItemResponse(itemRepository.save(item));
+            }
+        }
+
         contentGuard.assertItemMutable(item);
 
         ContentReleaseTrack track = item.getContentReleaseTrack();
@@ -470,6 +480,7 @@ public class InstructorItemService {
                 .status(item.getStatus().name())
                 .contentReleaseTrack(item.getContentReleaseTrack().name())
                 .availableAt(item.getAvailableAt())
+                .previewEnabled(item.getPreviewEnabled())
                 .build();
     }
 

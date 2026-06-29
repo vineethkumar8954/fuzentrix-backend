@@ -57,6 +57,10 @@ public class SectionItem extends BaseAuditEntity {
     @Column(name = "available_at")
     private OffsetDateTime availableAt;
 
+    @Column(name = "preview_enabled", nullable = false)
+    @Builder.Default
+    private Boolean previewEnabled = false;
+
     // One-to-One content links
     @OneToOne(mappedBy = "item", fetch = FetchType.LAZY)
     private VideoContent videoContent;

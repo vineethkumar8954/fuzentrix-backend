@@ -56,6 +56,12 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(401, ex.getMessage()));
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiResult<Void>> handleForbiddenException(ForbiddenException ex) {
+        return ResponseEntity.status(403)
+                .body(ApiResult.error(403, ex.getMessage()));
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResult<Void>> handleAuthenticationFailed(AuthenticationException ex) {
         return ResponseEntity.status(401)

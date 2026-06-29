@@ -66,6 +66,7 @@ public class AdminItemReviewService {
                             .updatedAt(si.getUpdatedAt())
                             .contentReleaseTrack(si.getContentReleaseTrack().name())
                             .availableAt(si.getAvailableAt())
+                            .previewEnabled(si.getPreviewEnabled())
                             .build();
                 });
     }

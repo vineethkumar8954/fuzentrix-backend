@@ -71,7 +71,9 @@ public class ExecutionController {
 
     @GetMapping("/{executionId}")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
-    public ApiResult<PracticeExecutionResponse> getResult(@PathVariable String executionId) {
-        return ApiResult.ok(executionService.getResult(executionId));
+    public ApiResult<PracticeExecutionResponse> getResult(
+            @PathVariable String executionId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ApiResult.ok(executionService.getResult(executionId, userDetails.getId()));
     }
 }

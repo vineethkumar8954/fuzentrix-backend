@@ -9,10 +9,12 @@ import com.fuzentrix.backend.exception.NotFoundException;
 import com.fuzentrix.backend.exception.TooManyRequestsException;
 import com.fuzentrix.backend.repository.CodingLanguageRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -21,6 +23,8 @@ public class PracticeExecutionService {
 
     private static final String RATE_KEY_PREFIX  = "lms:exec:rate:";
     private static final String TOKEN_KEY_PREFIX = "lms:exec:token:";
+    private static final String TOKEN_FIELD      = "judge0Token";
+    private static final String USER_ID_FIELD    = "userId";
     private static final int    MAX_SOURCE_BYTES = 100_000;
     private static final Duration RATE_TTL       = Duration.ofSeconds(60);
     private static final Duration TOKEN_TTL      = Duration.ofMinutes(5);
@@ -50,13 +54,25 @@ public class PracticeExecutionService {
         );
 
         String executionId = UUID.randomUUID().toString();
-        redisTemplate.opsForValue().set(TOKEN_KEY_PREFIX + executionId, judge0Token, TOKEN_TTL);
+        String executionKey = TOKEN_KEY_PREFIX + executionId;
+        HashOperations<String, String, String> hashOps = redisTemplate.opsForHash();
+        hashOps.putAll(executionKey, Map.of(
+                TOKEN_FIELD, judge0Token,
+                USER_ID_FIELD, userId.toString()
+        ));
+        redisTemplate.expire(executionKey, TOKEN_TTL);
         return executionId;
     }
 
-    public PracticeExecutionResponse getResult(String executionId) {
-        String judge0Token = redisTemplate.opsForValue().get(TOKEN_KEY_PREFIX + executionId);
-        if (judge0Token == null) {
+    public PracticeExecutionResponse getResult(String executionId, UUID userId) {
+        Map<Object, Object> executionData = redisTemplate.opsForHash().entries(TOKEN_KEY_PREFIX + executionId);
+        if (executionData.isEmpty()) {
+            throw new NotFoundException("Execution not found or expired");
+        }
+
+        String ownerUserId = (String) executionData.get(USER_ID_FIELD);
+        String judge0Token = (String) executionData.get(TOKEN_FIELD);
+        if (ownerUserId == null || judge0Token == null || !userId.toString().equals(ownerUserId)) {
             throw new NotFoundException("Execution not found or expired");
         }
 

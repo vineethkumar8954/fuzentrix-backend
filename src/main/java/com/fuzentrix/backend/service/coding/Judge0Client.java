@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 
@@ -66,9 +67,9 @@ public class Judge0Client {
     public String submitAsync(int languageId, String sourceCode, String stdin,
                               double cpuTimeLimitSeconds, int memoryLimitKb) {
         String encodedSource = Base64.getEncoder().encodeToString(
-                (sourceCode == null ? "" : sourceCode).getBytes());
+                (sourceCode == null ? "" : sourceCode).getBytes(StandardCharsets.UTF_8));
         String encodedStdin = Base64.getEncoder().encodeToString(
-                (stdin == null ? "" : stdin).getBytes());
+                (stdin == null ? "" : stdin).getBytes(StandardCharsets.UTF_8));
 
         String body;
         try {
@@ -77,7 +78,9 @@ public class Judge0Client {
                     .put("source_code",     encodedSource)
                     .put("stdin",           encodedStdin)
                     .put("cpu_time_limit",  cpuTimeLimitSeconds)
-                    .put("memory_limit",    memoryLimitKb));
+                    .put("memory_limit",    memoryLimitKb)
+                    .put("enable_per_process_and_thread_time_limit", true)
+                    .put("enable_per_process_and_thread_memory_limit", true));
         } catch (JsonProcessingException e) {
             throw new ServiceUnavailableException("Failed to build submission request");
         }
@@ -108,6 +111,9 @@ public class Judge0Client {
             if (result == null) {
                 throw new ServiceUnavailableException("Code execution service returned no result");
             }
+            if (result.status() == null) {
+                throw new ServiceUnavailableException("Code execution service returned no status");
+            }
             return decodeResult(result);
         } catch (RestClientException e) {
             log.error("Judge0 fetch failed for token {}: {}", token, e.getMessage());
@@ -128,7 +134,7 @@ public class Judge0Client {
     private String decodeField(String value) {
         if (value == null || value.isBlank()) return null;
         try {
-            return new String(Base64.getDecoder().decode(value.trim()));
+            return new String(Base64.getDecoder().decode(value.trim()), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             return value;
         }

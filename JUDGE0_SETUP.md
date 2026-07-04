@@ -1,6 +1,6 @@
 # Judge0 CE — Code Execution Engine Setup
 
-**Stack:** Judge0 CE 1.13.1 · Spring Boot 3.5 · PostgreSQL 15 · Redis 7  
+**Stack:** Judge0 CE 1.13.1 · Spring Boot 3.5 · PostgreSQL 15 · Redis 7
 **Mode implemented:** Practice (Part 1) — ephemeral, no persistence  
 **Assessment mode (Part 2):** Planned — see `docs/code-execution-engine.md`
 
@@ -24,9 +24,11 @@ Frontend polls GET /api/v1/student/execute/{executionId} every 1s until status !
 
 **Key design decisions:**
 - **Async + polling** — POST returns immediately with an `executionId`; frontend polls until done
-- **Shared infrastructure** — Judge0 reuses the existing PostgreSQL (`judge0` DB) and Redis (DB index 1), no extra containers needed in production
+- **Shared local infrastructure** — in local development Judge0 reuses the compose PostgreSQL (`judge0` DB) and Redis (DB index 1)
 - **Ephemeral** — no submission history stored; execution tokens expire from Redis after 5 minutes
 - **Rate limiting** — 10 executions per user per minute enforced in Redis before hitting Judge0
+
+> Production note: do not run this as a privileged workload on the application node pool. Judge0 should run in an isolated namespace/node pool or separate cluster with its own datastore/queue and private API access only.
 
 ---
 
@@ -44,6 +46,8 @@ Judge0 is defined as two services inside the main `docker-compose.yml`:
 Both services mount `./judge0.conf:/judge0.conf:ro`. Without this mount on the **worker**, it defaults to `localhost:6379` for Redis and fails silently (submissions stay `RUNNING` forever).
 
 Both services depend on `postgres` and `redis` health checks, so they start only after the database and cache are ready.
+
+Only the worker runs privileged. The server API is bound to `127.0.0.1:2358` for local development.
 
 ### Shared PostgreSQL
 
@@ -89,13 +93,13 @@ REDIS_HOST=redis              # Docker service name (internal network)
 REDIS_PORT=6379
 REDIS_DB=1
 
-COUNT_OF_WORKERS=4            # number of parallel sandbox processes
+COUNT_OF_WORKERS=2            # number of parallel sandbox processes
 CPU_TIME_LIMIT=5              # seconds
 WALL_TIME_LIMIT=10            # seconds
-MEMORY_LIMIT=131072           # kilobytes (= 128 MB)
+MEMORY_LIMIT=512000           # kilobytes (Judge0 CE max accepted value)
 MAX_STDOUT_LENGTH=65536       # bytes
 ENABLE_BATCHED_SUBMISSIONS=true
-ENABLE_WAIT_RESULT=true
+ENABLE_WAIT_RESULT=false
 AUTH_TOKEN=                   # empty = no auth required locally
 ```
 
@@ -103,17 +107,17 @@ AUTH_TOKEN=                   # empty = no auth required locally
 
 ## Supported Languages
 
-Seeded by Flyway migration `V26__extend_coding_tasks_add_languages.sql` into the `coding_languages` table:
+Seeded by Flyway migration `V26__coding_languages.sql` into the `coding_languages` table. Production migration `V27__disable_nodejs_until_runner_upgrade.sql` currently disables `nodejs` because Node.js 12 in Judge0 CE 1.13.1 times out/crashes under isolate on the current DOKS cgroup-v2 node pool.
 
-| Language | Identifier | Judge0 ID | Time Limit | Memory |
-|----------|------------|-----------|------------|--------|
-| Python 3 | `python3` | 71 | 3 s | 256 MB |
-| JavaScript (Node.js) | `nodejs` | 63 | 3 s | 256 MB |
-| Java | `java21` | 62 | 5 s | 512 MB |
-| C (GCC) | `c_gcc` | 50 | 3 s | 256 MB |
-| C++17 | `cpp17` | 54 | 3 s | 256 MB |
-| Go | `golang` | 60 | 3 s | 256 MB |
-| Rust | `rust` | 73 | 5 s | 256 MB |
+| Language | Identifier | Judge0 ID | Time Limit | Memory | Status |
+|----------|------------|-----------|------------|--------|--------|
+| Python 3 | `python3` | 71 | 3 s | 256 MB | Active |
+| JavaScript (Node.js) | `nodejs` | 63 | 3 s | 256 MB | Disabled until runner upgrade |
+| Java | `java21` | 62 | 5 s | 512 MB | Planned |
+| C (GCC) | `c_gcc` | 50 | 3 s | 256 MB | Planned |
+| C++17 | `cpp17` | 54 | 3 s | 256 MB | Planned |
+| Go | `golang` | 60 | 3 s | 256 MB | Planned |
+| Rust | `rust` | 73 | 5 s | 256 MB | Planned |
 
 To add more languages: insert a row into `coding_languages` (`identifier` must match what the frontend sends in the `language` field).
 
@@ -155,7 +159,7 @@ Returns `202 Accepted`:
 { "executionId": "044d92c1-e0cb-4cfd-bcf5-48ba0b25046d" }
 ```
 
-The `executionId` maps to a Judge0 token stored in Redis (`lms:exec:token:{executionId}`, 5-minute TTL). After 5 minutes the token expires and polling returns 404.
+The `executionId` maps to a Judge0 token and owner user ID stored in Redis (`lms:exec:token:{executionId}`, 5-minute TTL). After 5 minutes the token expires and polling returns 404. A student can poll only their own execution ID.
 
 ### Poll Result
 
@@ -205,7 +209,7 @@ In `application.yml` under `app.judge0`:
 | Key | TTL | Purpose |
 |-----|-----|---------|
 | `lms:exec:rate:{userId}` | 60 s | Rate limit counter — incremented each submission, 429 after 10 |
-| `lms:exec:token:{executionId}` | 5 min | Maps frontend `executionId` → Judge0 token |
+| `lms:exec:token:{executionId}` | 5 min | Redis hash mapping frontend `executionId` → Judge0 token + owner user ID |
 | `lms:lang:list` | 1 hour | Cached active language list JSON |
 
 ---
@@ -224,7 +228,20 @@ In `application.yml` under `app.judge0`:
 
 ---
 
-## macOS Docker Desktop Incompatibility
+## Local Runtime Compatibility
+
+### Quick Matrix
+
+| Host | Runtime | Judge0 code execution |
+|------|---------|-----------------------|
+| macOS + Docker Desktop | Starts containers, but code execution fails | Not supported for Judge0 CE `isolate` |
+| macOS + OrbStack | Starts containers, but current tested setup still exposes cgroup v2 only | Not sufficient for Judge0 CE 1.13.1 on this machine |
+| macOS + Colima/QEMU with cgroup v1 | Works | Good fallback |
+| Windows + Docker Desktop only | Usually fails like macOS | Not recommended |
+| Windows + WSL2 Ubuntu Docker Engine | Works | Recommended |
+| Native Linux Docker | Works | Best baseline |
+
+### macOS Docker Desktop Incompatibility
 
 ### The Problem
 
@@ -242,50 +259,115 @@ Failed to create control group /sys/fs/cgroup/memory/box-N/: No such file or dir
 message: "No such file or directory @ rb_sysopen - /box/script.py"
 ```
 
-This is an infrastructure issue — the application code, docker-compose, and Judge0 configuration are all correct.
-
-### Fix: OrbStack (recommended)
-
-[OrbStack](https://orbstack.dev/) is a Docker Desktop replacement that runs a Linux VM in cgroup v1/v2 hybrid mode by default:
-
-```bash
-brew install orbstack
-# Restart your terminal — Docker context switches to OrbStack automatically
-docker compose up -d
+This was reproduced locally on this machine with Docker Desktop:
+```json
+{
+  "message": "No such file or directory @ rb_sysopen - /box/script.py",
+  "status": { "id": 13, "description": "Internal Error" }
+}
 ```
 
-No changes to `docker-compose.yml` or `judge0.conf` needed. OrbStack exposes `/sys/fs/cgroup/memory/` inside containers and Judge0 works correctly.
+This is an infrastructure issue — the application code, docker-compose, and Judge0 configuration are all correct.
 
-### Alternative: Colima with QEMU
+### macOS: OrbStack Result
+
+[OrbStack](https://orbstack.dev/) is a Docker Desktop replacement and is excellent for normal local containers. It was tested for this project, but the current OrbStack Docker VM still exposed cgroup v2 only inside the Judge0 worker:
+
+```bash
+docker exec fuzentrix-judge0-worker sh -lc 'ls /sys/fs/cgroup/memory || true; mount | grep cgroup'
+```
+
+Observed result:
+
+```text
+ls: cannot access '/sys/fs/cgroup/memory': No such file or directory
+cgroup on /sys/fs/cgroup type cgroup2 (...)
+```
+
+Judge0 submissions still failed with:
+
+```json
+{
+  "message": "No such file or directory @ rb_sysopen - /box/script.py",
+  "status": { "id": 13, "description": "Internal Error" }
+}
+```
+
+So do not rely on OrbStack for Judge0 CE 1.13.1 unless a future OrbStack/Judge0 version exposes a compatible cgroup layout.
+
+### macOS Fix: Colima with QEMU
 
 ```bash
 brew install colima
 colima start --cpu 4 --memory 8 --vm-type qemu \
   --extra-args='systemd.unified_cgroup_hierarchy=0'
-docker compose up -d
+docker context use colima
+
+cd "/Users/sbadarinath/Desktop/LMS /fuzentrix-backend"
+docker compose up -d postgres redis judge0-server judge0-worker
 ```
 
-### Linux / Production
+If the image is missing in the Colima context, pull it manually:
 
-This issue does not exist on Linux. cgroup v1 is available and `privileged: true` is sufficient.
+```bash
+docker pull judge0/judge0:1.13.1
+```
+
+### Windows Setup
+
+Do not run Judge0 CE directly through Windows Docker Desktop for this LMS setup. Use Docker inside WSL2 Ubuntu so Judge0 runs on a real Linux kernel:
+
+1. Install WSL2 and Ubuntu.
+2. Open Ubuntu terminal.
+3. Install Docker Engine inside Ubuntu.
+4. Clone or mount the LMS repository inside the WSL filesystem.
+5. From `fuzentrix-backend`, run:
+
+```bash
+docker compose up -d postgres redis judge0-server judge0-worker
+curl http://localhost:2358/system_info
+```
+
+If submissions return status 13 with `/box/script.py`, the Docker daemon is still not exposing the cgroup layout Judge0 needs.
+
+### Linux / Production Runtime
+
+Native Linux is the cleanest local runtime. In production, use isolated infrastructure: a private Judge0 API, privileged workers only on dedicated nodes, separate queue/datastore if possible, and network policies limiting all traffic.
 
 ---
 
 ## Local Testing
 
 ```bash
-# 1. Start all containers
-docker compose up -d
+# 1. Start the execution dependencies
+docker compose up -d postgres redis judge0-server judge0-worker
 
 # 2. Verify Judge0 is reachable
 curl http://localhost:2358/system_info
 
-# 3. Login to get a session cookie
+# 3. Verify Judge0 can actually execute code through the worker
+SUBMIT_RESPONSE=$(curl -sS -X POST "http://localhost:2358/submissions" \
+  -H "Content-Type: application/json" \
+  -d '{"language_id":71,"source_code":"print(\"Hello\")","stdin":"","cpu_time_limit":3,"memory_limit":262144}')
+TOKEN=$(echo "$SUBMIT_RESPONSE" | sed -E 's/.*"token":"([^"]+)".*/\1/')
+sleep 3
+curl -sS "http://localhost:2358/submissions/$TOKEN"
+```
+
+Expected direct Judge0 result:
+```json
+{ "stdout": "Hello\n", "status": { "id": 3, "description": "Accepted" } }
+```
+
+Then verify through the LMS backend:
+
+```bash
+# 4. Login to get a session cookie
 curl -s -c /tmp/cookies.txt -X POST http://localhost:8080/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"student1@fuzentrix.com","password":"password123"}'
 
-# 4. Submit code
+# 5. Submit code through Spring Boot
 TOKEN=$(grep access_token /tmp/cookies.txt | awk '{print $NF}')
 RESULT=$(curl -s -X POST http://localhost:8080/api/v1/student/execute/run \
   -H "Content-Type: application/json" \
@@ -294,7 +376,7 @@ RESULT=$(curl -s -X POST http://localhost:8080/api/v1/student/execute/run \
 echo $RESULT
 EXEC_ID=$(echo $RESULT | grep -o '"executionId":"[^"]*"' | cut -d'"' -f4)
 
-# 5. Poll for result
+# 6. Poll for result
 sleep 3
 curl -s "http://localhost:8080/api/v1/student/execute/$EXEC_ID" \
   -H "Cookie: access_token=$TOKEN"

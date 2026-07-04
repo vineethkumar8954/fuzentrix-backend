@@ -13,6 +13,7 @@ import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +27,7 @@ public class PracticeExecutionService {
     private static final String TOKEN_FIELD      = "judge0Token";
     private static final String USER_ID_FIELD    = "userId";
     private static final int    MAX_SOURCE_BYTES = 100_000;
+    private static final int    MAX_STDIN_BYTES  = 20_000;
     private static final Duration RATE_TTL       = Duration.ofSeconds(60);
     private static final Duration TOKEN_TTL      = Duration.ofMinutes(5);
 
@@ -37,8 +39,14 @@ public class PracticeExecutionService {
     public String submit(PracticeExecuteRequest request, UUID userId) {
         enforceRateLimit(userId);
 
-        if (request.getSourceCode().length() > MAX_SOURCE_BYTES) {
+        String sourceCode = request.getSourceCode();
+        String stdin = request.getStdin() == null ? "" : request.getStdin();
+
+        if (sourceCode.getBytes(StandardCharsets.UTF_8).length > MAX_SOURCE_BYTES) {
             throw new BadRequestException("Source code exceeds 100 KB limit");
+        }
+        if (stdin.getBytes(StandardCharsets.UTF_8).length > MAX_STDIN_BYTES) {
+            throw new BadRequestException("Program input exceeds 20 KB limit");
         }
 
         CodingLanguage language = languageRepository.findByIdentifier(request.getLanguage())
@@ -47,10 +55,10 @@ public class PracticeExecutionService {
 
         String judge0Token = judge0Client.submitAsync(
                 language.getJudge0LanguageId(),
-                request.getSourceCode(),
-                request.getStdin() == null ? "" : request.getStdin(),
-                (double) judge0Properties.getPracticeTimeLimitSeconds(),
-                judge0Properties.getPracticeMemoryLimitKb()
+                sourceCode,
+                stdin,
+                resolveTimeLimitSeconds(language),
+                resolveMemoryLimitKb(language)
         );
 
         String executionId = UUID.randomUUID().toString();
@@ -95,6 +103,20 @@ public class PracticeExecutionService {
         if (count != null && count > judge0Properties.getPracticeExecRateLimit()) {
             throw new TooManyRequestsException("Execution rate limit exceeded — try again in a minute");
         }
+    }
+
+    private double resolveTimeLimitSeconds(CodingLanguage language) {
+        if (language.getDefaultTimeLimitMs() > 0) {
+            return language.getDefaultTimeLimitMs() / 1000.0;
+        }
+        return (double) judge0Properties.getPracticeTimeLimitSeconds();
+    }
+
+    private int resolveMemoryLimitKb(CodingLanguage language) {
+        if (language.getDefaultMemoryLimitMb() > 0) {
+            return language.getDefaultMemoryLimitMb() * 1024;
+        }
+        return judge0Properties.getPracticeMemoryLimitKb();
     }
 
     private PracticeExecutionResponse mapResult(Judge0Client.SubmissionResult r, int statusId) {

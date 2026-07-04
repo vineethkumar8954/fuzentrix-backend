@@ -54,10 +54,9 @@ services:
     image: judge0/judge0:1.13.1
     container_name: fuzentrix-judge0-server
     ports:
-      - "2358:2358"
+      - "127.0.0.1:2358:2358"
     volumes:
       - ./judge0.conf:/judge0.conf:ro
-    privileged: true
     depends_on:
       postgres:
         condition: service_healthy

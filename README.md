@@ -34,7 +34,7 @@ This will start:
 - **Judge0 CE Server** on port `2358` (code execution API)
 - **Judge0 CE Worker** (background sandbox runner, no port)
 
-> **macOS Docker Desktop warning:** Judge0 requires Linux cgroup v1 which Docker Desktop does not provide. Use **[OrbStack](https://orbstack.dev/)** or Colima instead. See [JUDGE0_SETUP.md](JUDGE0_SETUP.md) for full details.
+> **Code terminal runtime warning:** Docker Desktop can start the Judge0 containers on macOS/Windows, but code execution returns Judge0 status 13 because the sandbox needs Linux cgroup v1/hybrid behavior. OrbStack was also tested and still exposed cgroup v2 only for this Judge0 version. Use Colima/QEMU with cgroup v1 on macOS, or Docker Engine inside WSL2 Ubuntu on Windows. See [JUDGE0_SETUP.md](JUDGE0_SETUP.md) for the tested setup and smoke-test commands.
 
 ### 2. Run the Spring Boot Application
 Once the infrastructure is up, simply start the Spring application:

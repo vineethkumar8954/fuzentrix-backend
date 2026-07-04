@@ -44,6 +44,8 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.Valid;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -289,11 +291,10 @@ public class InstructorMediaController {
                     .data(null).build());
         }
 
+        StreamTokenService.StreamToken streamToken = streamTokenService.generate(asset.getPublicId());
         // Manifest key derived at runtime — never stored in DB
         String manifestKey = s3KeyGenerator.generateHlsPrefix(asset.getCourseId(), asset.getPublicId()) + "master.m3u8";
-        String manifestUrl = cdnBaseUrl + "/" + manifestKey;
-
-        StreamTokenService.StreamToken streamToken = streamTokenService.generate(asset.getPublicId());
+        String manifestUrl = buildManifestUrl(manifestKey, asset.getPublicId(), streamToken.expiry());
 
         StreamUrlResponse data = StreamUrlResponse.builder()
                 .manifestUrl(manifestUrl)
@@ -303,6 +304,18 @@ public class InstructorMediaController {
                 .build();
 
         return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
+    private String buildManifestUrl(String manifestKey, UUID assetId, long expiry) {
+        String base = cdnBaseUrl.endsWith("/") ? cdnBaseUrl.substring(0, cdnBaseUrl.length() - 1) : cdnBaseUrl;
+        if (base.endsWith("/api/v1/media/hls")) {
+            return base + "?key=" + encode(manifestKey) + "&assetId=" + assetId + "&exp=" + expiry;
+        }
+        return base + "/" + manifestKey + "?assetId=" + assetId + "&exp=" + expiry;
+    }
+
+    private String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     // -------------------------------------------------------------------------

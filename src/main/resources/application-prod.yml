@@ -3,8 +3,11 @@
 
 spring:
   datasource:
-    # In production, NEVER use a fallback password. Fail fast if the environment variable is missing.
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
 
 app:
   jwt:
@@ -12,19 +15,19 @@ app:
     secret: ${JWT_SECRET}
   mail:
     provider: ${APP_MAIL_PROVIDER:zeptomail}
-    from: no-reply@fuzentrixeducation.com
-    reply-to: support@fuzentrixeducation.com
+    from: ${APP_MAIL_FROM:no-reply@fuzentrixeducation.com}
+    reply-to: ${APP_MAIL_REPLY_TO:support@fuzentrixeducation.com}
     zepto:
-      url: https://api.zeptomail.in/v1.1/email
-      token: Zoho-enczapikey PHtE6r0KEbu43zUr9hNW5P+5EcasZNgvqOs1LVIU4owRC6UKG01Trtgumme+rUh8BvZFR6OcyIw9suvIu7rXdz3oN2kfWmqyqK3sx/VYSPOZsbq6x00btlkcc0PcV4bvd9Np1yDRvNiX
-      agent-alias: 4dbc47bf4c599b9b
+      url: ${APP_MAIL_ZEPTO_URL:https://api.zeptomail.in/v1.1/email}
+      token: ${APP_MAIL_ZEPTO_TOKEN}
+      agent-alias: ${APP_MAIL_ZEPTO_AGENT_ALIAS}
   security:
+    trusted-proxies: ${APP_SECURITY_TRUSTED_PROXIES}
     cookie:
       # Enforce HTTPS for cookies in production
       secure: true
     cors:
-      # TODO: Change this to your actual production frontend URL
-      allowed-origins: https://your-production-app.com
+      allowed-origins: ${APP_SECURITY_CORS_ALLOWED_ORIGINS}
 
 cdn:
   base-url: ${CDN_BASE_URL}      # Fail fast — set this env var in production
@@ -32,11 +35,11 @@ cdn:
 
 cloudflare:
   r2:
-    endpoint: https://<YOUR_PROD_ACCOUNT_ID>.r2.cloudflarestorage.com
-    access-key: <YOUR_PROD_ACCESS_KEY>
-    secret-key: <YOUR_PROD_SECRET_KEY>
-    bucket-name: <YOUR_PROD_BUCKET_NAME>
-    region: auto
+    endpoint: ${CLOUDFLARE_R2_ENDPOINT}
+    access-key: ${CLOUDFLARE_R2_ACCESS_KEY}
+    secret-key: ${CLOUDFLARE_R2_SECRET_KEY}
+    bucket-name: ${CLOUDFLARE_R2_BUCKET_NAME}
+    region: ${CLOUDFLARE_R2_REGION:auto}
 
 # Transcoding is owned by the dedicated fuzentrix-media-worker service.
 # Explicitly false here — changing this to true will cause duplicate transcoding

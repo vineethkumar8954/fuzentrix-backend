@@ -49,7 +49,7 @@ public class InstructorCourseService {
                 .title(req.getTitle())
                 .description(req.getDescription())
                 .author(author)
-                .status(PublishStatus.DRAFT)
+                .status(PublishStatus.PENDING_CREATE)
                 .unlockStrategy(req.getUnlockStrategy() != null
                         ? req.getUnlockStrategy()
                         : CourseUnlockStrategy.OPEN_ALL)
@@ -134,10 +134,11 @@ public class InstructorCourseService {
         if (course.getStatus() == PublishStatus.PUBLISHED) {
             throw new BadRequestException("Cannot delete a published course. Unpublish it first.");
         }
-        course.setIsDeleted(true);
+        if (course.getStatus() == PublishStatus.PENDING_DELETE) {
+            throw new BadRequestException("Course deletion is already pending review.");
+        }
+        course.setStatus(PublishStatus.PENDING_DELETE);
         course.setUpdatedBy(userId);
-        course.setDeletedAt(OffsetDateTime.now());
-        course.setDeletedBy(userId);
         courseRepository.save(course);
     }
 

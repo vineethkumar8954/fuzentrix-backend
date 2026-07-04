@@ -40,4 +40,7 @@ public interface CourseSectionRepository extends JpaRepository<CourseSection, Lo
 
     List<CourseSection> findByCourseIdAndIsDeletedFalseAndStatusOrderBySortOrderAsc(
             UUID courseId, PublishStatus status);
+
+    @Query("SELECT cs FROM CourseSection cs JOIN FETCH cs.course c JOIN FETCH c.author a LEFT JOIN FETCH a.userProfile up WHERE cs.status = :status AND cs.isDeleted = false")
+    List<CourseSection> findAllByStatusWithCourseAndAuthor(@Param("status") PublishStatus status);
 }

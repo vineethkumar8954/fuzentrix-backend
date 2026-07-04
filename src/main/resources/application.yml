@@ -1,8 +1,8 @@
 spring:
   application:
     name: fuzentrix-backend
-  profile:
-    active: dev
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
 
   threads:
     virtual:
@@ -79,15 +79,15 @@ server:
 
 cloudflare:
   r2:
-    endpoint: http://localhost:9000
-    access-key: minio
-    secret-key: minio123
-    bucket-name: fuzentrix
+    endpoint: ${CLOUDFLARE_R2_ENDPOINT:https://945b72049a147b5fa4d1eb7ce242160e.r2.cloudflarestorage.com}
+    access-key: ${CLOUDFLARE_R2_ACCESS_KEY:a1c2997a8af517781cb47ee776d40b75}
+    secret-key: ${CLOUDFLARE_R2_SECRET_KEY:bb9c0d48dbb0b03d40f522b0735acc2d15699ed27b8580db179e0e8b6269099f}
+    bucket-name: ${CLOUDFLARE_R2_BUCKET_NAME:fuzentrix-asset-non-prod}
     region: auto
 
 app:
   jwt:
-    secret: ${JWT_SECRET:f4f3075f5d6b0d8cd0267a599e93444aef8e203a9059e22e61e1fd9d9807e81775b8b608dd0004a4b3456fbb546ac215de30613239afeb8459e6d4604bda202a}
+    secret: ${JWT_SECRET:bG9jYWwtZGV2LWp3dC1zZWNyZXQtbm90LWZvci1wcm9kdWN0aW9uLTAxMjM0NTY3ODkwMTIzNDU2Nzg5}
     expiration: 3600000
     refresh-token:
       expiration: 604800000
@@ -156,6 +156,8 @@ video:
   transcode-poll-interval-ms: 30000   # 30 s — scheduler checks for UPLOADED assets
 
 cdn:
-  base-url: http://localhost:9000/fuzentrix  # local MinIO default; overridden per profile
-  token-secret: ${CDN_TOKEN_SECRET:change-me-in-production}
+  # Same-origin playback goes through the frontend /api proxy, which forwards to
+  # the backend HLS proxy for private R2 objects.
+  base-url: ${CDN_BASE_URL:/api/v1/media/hls}
+  token-secret: ${CDN_TOKEN_SECRET:local-dev-cdn-token-secret}
   token-ttl-seconds: 1800             # 30 minutes — client must refresh before expiry

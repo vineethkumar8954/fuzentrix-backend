@@ -26,6 +26,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -186,6 +187,10 @@ public class AdminItemReviewService {
 
         if (item.getStatus() != PublishStatus.PUBLISHED) {
             throw new BadRequestException("Item must be PUBLISHED to update its schedule (current status: " + item.getStatus() + ")");
+        }
+
+        if (req.getAvailableAt() != null && !req.getAvailableAt().isAfter(OffsetDateTime.now())) {
+            throw new BadRequestException("availableAt must be a future date");
         }
 
         item.setAvailableAt(req.getAvailableAt());

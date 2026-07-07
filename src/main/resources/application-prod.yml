@@ -1,18 +1,13 @@
-# Production profile - activate with: SPRING_PROFILES_ACTIVE=prod
+# Production profile — activate with: spring.profiles.active=prod
 # These settings override the base application.yml for production deployments.
 
 spring:
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
     password: ${DB_PASSWORD}
-  data:
-    redis:
-      host: ${SPRING_DATA_REDIS_HOST}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:}
-      ssl:
-        enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:true}
+    hikari:
+      maximum-pool-size: 20
 
 app:
   jwt:
@@ -40,8 +35,15 @@ cdn:
 
 cloudflare:
   r2:
-    endpoint: ${R2_ENDPOINT}
-    access-key: ${R2_ACCESS_KEY}
-    secret-key: ${R2_SECRET_KEY}
-    bucket-name: ${R2_BUCKET_NAME}
-    region: ${R2_REGION:auto}
+    endpoint: ${CLOUDFLARE_R2_ENDPOINT}
+    access-key: ${CLOUDFLARE_R2_ACCESS_KEY}
+    secret-key: ${CLOUDFLARE_R2_SECRET_KEY}
+    bucket-name: ${CLOUDFLARE_R2_BUCKET_NAME}
+    region: ${CLOUDFLARE_R2_REGION:auto}
+
+# Transcoding is owned by the dedicated fuzentrix-media-worker service.
+# Explicitly false here — changing this to true will cause duplicate transcoding
+# as both backend and worker will race to claim the same jobs.
+video:
+  transcode:
+    enabled: false

@@ -188,8 +188,7 @@ public class AuthService {
 
         if (isStudent) {
             String sessionIdStr = jwtService.extractSessionId(refreshToken);
-            String activeSessionId = redisSessionService.getActiveSession(user.getId().toString());
-            if (activeSessionId == null || !activeSessionId.equals(sessionIdStr)) {
+            if (!redisSessionService.isSessionActive(user.getId().toString(), sessionIdStr)) {
                 throw new UnauthorizedException("SESSION_REPLACED");
             }
         }

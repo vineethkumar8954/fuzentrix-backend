@@ -1,6 +1,5 @@
 package com.fuzentrix.backend.service;
 
-import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.JwtAuthenticationFilter;
 import com.fuzentrix.backend.security.JwtService;
 import com.fuzentrix.backend.security.CustomUserDetailsService;
@@ -89,7 +88,7 @@ class SingleStudentLoginTest {
         when(jwtService.extractClaim(eq("valid-jwt"), any())).thenReturn(userId.toString());
         when(jwtService.extractSessionId("valid-jwt")).thenReturn(sessionId.toString());
 
-        when(redisSessionService.getActiveSession(userId.toString())).thenReturn(sessionId.toString());
+        when(redisSessionService.isSessionActive(userId.toString(), sessionId.toString())).thenReturn(true);
 
         jwtAuthenticationFilter.doFilter(request, response, filterChain);
 
@@ -105,7 +104,6 @@ class SingleStudentLoginTest {
 
         UUID userId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
-        UUID activeSessionId = UUID.randomUUID(); // Different session
 
         UserDetails userDetails = mock(UserDetails.class);
         SimpleGrantedAuthority studentAuth = new SimpleGrantedAuthority("STUDENT");
@@ -118,7 +116,7 @@ class SingleStudentLoginTest {
         when(jwtService.extractClaim(eq("valid-jwt"), any())).thenReturn(userId.toString());
         when(jwtService.extractSessionId("valid-jwt")).thenReturn(sessionId.toString());
 
-        when(redisSessionService.getActiveSession(userId.toString())).thenReturn(activeSessionId.toString());
+        when(redisSessionService.isSessionActive(userId.toString(), sessionId.toString())).thenReturn(false);
 
         StringWriter out = new StringWriter();
         PrintWriter writer = new PrintWriter(out);

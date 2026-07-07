@@ -59,6 +59,18 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
             @Param("userId") UUID userId,
             @Param("now") OffsetDateTime now);
 
+    @Query("""
+            SELECT s FROM UserSession s
+            WHERE s.id = :sessionId
+              AND s.user.id = :userId
+              AND s.isRevoked = FALSE
+              AND s.expiresAt > :now
+            """)
+    Optional<UserSession> findActiveSessionByIdAndUserId(
+            @Param("sessionId") UUID sessionId,
+            @Param("userId") UUID userId,
+            @Param("now") OffsetDateTime now);
+
     @Modifying
     @Query("""
             UPDATE UserSession s SET s.isRevoked = TRUE

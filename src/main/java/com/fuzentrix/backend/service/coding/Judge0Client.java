@@ -134,7 +134,7 @@ public class Judge0Client {
     private String decodeField(String value) {
         if (value == null || value.isBlank()) return null;
         try {
-            return new String(Base64.getDecoder().decode(value.trim()), StandardCharsets.UTF_8);
+            return new String(Base64.getMimeDecoder().decode(value.trim()), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             return value;
         }

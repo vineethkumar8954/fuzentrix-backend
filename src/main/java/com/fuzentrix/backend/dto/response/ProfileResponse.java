@@ -39,4 +39,11 @@ public class ProfileResponse {
     private String graduationYear;
     private String experience;
     private Map<String, Object> extendedData;
+    private Boolean impersonationActive;
+    private UUID impersonationActorUserId;
+    private String impersonationActorEmail;
+    private List<String> impersonationActorPermissions;
+    private String impersonationPurpose;
+    private String impersonationTargetRole;
+    private String impersonationStartedAt;
 }

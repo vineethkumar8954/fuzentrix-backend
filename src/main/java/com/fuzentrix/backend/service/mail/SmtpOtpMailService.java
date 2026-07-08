@@ -54,6 +54,22 @@ public class SmtpOtpMailService implements OtpMailService {
 
     @Override
     @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
+    public void sendAdminLoginOtpEmail(String email, String otp, long expirySeconds) {
+        sendTextMail(
+                email,
+                "Verify your Fuzentrix admin login",
+                """
+                        Your Fuzentrix admin login verification code is %s.
+
+                        This code expires in %d minutes.
+
+                        If you did not attempt to sign in, please reset your password immediately.
+                        """.formatted(otp, Math.max(1, expirySeconds / 60))
+        );
+    }
+
+    @Override
+    @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
     public void sendWelcomeEmail(String email, String fullName, String tempPassword) {
         sendTextMail(
                 email,

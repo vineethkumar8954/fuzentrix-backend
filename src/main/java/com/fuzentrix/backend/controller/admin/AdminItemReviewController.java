@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,10 +63,11 @@ public class AdminItemReviewController {
             @PathVariable Long itemId,
             @RequestBody @Valid ApiRequest<AdminItemStatusRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
-        itemReviewService.reviewItem(itemId, request.getInputData(), currentUser.getId(), ip);
+        itemReviewService.reviewItem(itemId, request.getInputData(), principalHelper.getActorId(authentication), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Item status updated").build());
     }
@@ -74,9 +76,10 @@ public class AdminItemReviewController {
     public ResponseEntity<ApiResult<Void>> updateSchedule(
             @PathVariable Long itemId,
             @RequestBody @Valid ApiRequest<AdminScheduleRequest> request,
-            @AuthenticationPrincipal CustomUserDetails currentUser) {
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            Authentication authentication) {
 
-        itemReviewService.updateSchedule(itemId, request.getInputData(), currentUser.getId());
+        itemReviewService.updateSchedule(itemId, request.getInputData(), principalHelper.getActorId(authentication));
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Schedule updated").build());
     }

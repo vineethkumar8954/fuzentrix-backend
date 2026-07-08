@@ -1,6 +1,9 @@
 package com.fuzentrix.backend.service;
 
 import com.fuzentrix.backend.dto.auth.LoginRequest;
+import com.fuzentrix.backend.dto.auth.LoginResendOtpRequest;
+import com.fuzentrix.backend.dto.auth.LoginResponse;
+import com.fuzentrix.backend.dto.auth.LoginVerifyOtpRequest;
 import com.fuzentrix.backend.dto.auth.RegisterRequest;
 import com.fuzentrix.backend.entity.Role;
 import com.fuzentrix.backend.entity.User;
@@ -15,6 +18,7 @@ import com.fuzentrix.backend.service.UserProfileService;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.JwtService;
 import com.fuzentrix.backend.security.TokenHashUtil;
+import com.fuzentrix.backend.service.admin.AdminUserViewSessionService;
 import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -51,6 +55,7 @@ public class AuthService {
     private final UserProfileRepository userProfileRepository;
     private final PublicUserIdService publicUserIdService;
     private final RedisSessionService redisSessionService;
+    private final AdminLoginTwoFactorService adminLoginTwoFactorService;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
@@ -62,14 +67,41 @@ public class AuthService {
     private boolean cookieSecure;
 
     @Transactional
-    public void login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+    public LoginResponse login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         String normalizedEmail = IdentityNormalizationUtil.normalizeEmail(request.getEmail());
 
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(normalizedEmail, request.getPassword())
         );
 
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElseThrow();
+        User user = userRepository.findByEmailWithAuthorities(normalizedEmail).orElseThrow();
+
+        if (adminLoginTwoFactorService.requiresTwoFactor(user)) {
+            return adminLoginTwoFactorService.requestLoginOtp(user);
+        }
+
+        completeLoginSession(user, request.getDeviceInfo(), httpRequest, httpResponse);
+        return LoginResponse.builder()
+                .twoFactorRequired(false)
+                .build();
+    }
+
+    @Transactional
+    public void verifyLoginOtp(LoginVerifyOtpRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        User user = adminLoginTwoFactorService.verifyLoginOtp(request);
+        completeLoginSession(user, request.getDeviceInfo(), httpRequest, httpResponse);
+    }
+
+    public LoginResponse resendLoginOtp(LoginResendOtpRequest request) {
+        return adminLoginTwoFactorService.resendLoginOtp(request);
+    }
+
+    private void completeLoginSession(
+            User user,
+            String deviceInfo,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
         CustomUserDetails userDetails = new CustomUserDetails(user);
 
         // Clean up expired/revoked sessions for this user before creating a new one
@@ -97,7 +129,7 @@ public class AuthService {
                 .id(sessionId)
                 .user(user)
                 .refreshTokenHash(TokenHashUtil.hash(refreshToken))
-                .deviceInfo(request.getDeviceInfo() != null ? request.getDeviceInfo() : httpRequest.getHeader(HttpHeaders.USER_AGENT))
+                .deviceInfo(deviceInfo != null ? deviceInfo : httpRequest.getHeader(HttpHeaders.USER_AGENT))
                 .ipAddress(httpRequest.getRemoteAddr())
                 .expiresAt(OffsetDateTime.now().plus(Duration.ofMillis(refreshExpiration)))
                 .isRevoked(false)
@@ -236,9 +268,13 @@ public class AuthService {
         ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", "")
                 .httpOnly(true).secure(cookieSecure)
                 .path("/").maxAge(0).sameSite("Lax").build();
+        ResponseCookie userViewCookie = ResponseCookie.from(AdminUserViewSessionService.USER_VIEW_COOKIE_NAME, "")
+                .httpOnly(true).secure(cookieSecure)
+                .path("/").maxAge(0).sameSite("Lax").build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, userViewCookie.toString());
     }
 
     private void clearActiveStudentSessionIfCurrent(String refreshToken, UserSession session) {

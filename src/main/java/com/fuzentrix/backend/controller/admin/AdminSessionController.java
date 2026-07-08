@@ -46,7 +46,7 @@ public class AdminSessionController {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
-        sessionService.revokeSession(sessionId, currentUser.getId(), isSuperAdmin, ip);
+        sessionService.revokeSession(sessionId, principalHelper.getActorId(authentication), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Session revoked").build());
     }
@@ -60,7 +60,7 @@ public class AdminSessionController {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
-        int count = sessionService.revokeAllSessionsForUser(userId, currentUser.getId(), isSuperAdmin, ip);
+        int count = sessionService.revokeAllSessionsForUser(userId, principalHelper.getActorId(authentication), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.ok(Map.of("revokedCount", count)));
     }
 }

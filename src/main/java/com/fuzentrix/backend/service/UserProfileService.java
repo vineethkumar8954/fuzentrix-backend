@@ -12,6 +12,7 @@ import com.fuzentrix.backend.exception.ConflictException;
 import com.fuzentrix.backend.exception.NotFoundException;
 import com.fuzentrix.backend.exception.StorageException;
 import com.fuzentrix.backend.repository.UserProfileRepository;
+import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,7 +91,14 @@ public class UserProfileService {
         UserProfile profile = userProfileRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Profile not found"));
 
-        return buildProfileResponse(profile);
+        return buildProfileResponse(profile, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileResponse getProfile(CustomUserDetails userDetails) {
+        UserProfile profile = userProfileRepository.findById(userDetails.getUser().getId())
+                .orElseThrow(() -> new NotFoundException("Profile not found"));
+        return buildProfileResponse(profile, userDetails);
     }
 
     @Transactional(readOnly = true)
@@ -168,7 +176,7 @@ public class UserProfileService {
         profile.setExtendedData(extendedData.isEmpty() ? null : extendedData);
 
         UserProfile savedProfile = userProfileRepository.save(profile);
-        return buildProfileResponse(savedProfile);
+        return buildProfileResponse(savedProfile, null);
     }
 
     @Transactional
@@ -197,10 +205,10 @@ public class UserProfileService {
 
         profile.setAvatarImgKey(key);
         UserProfile savedProfile = userProfileRepository.save(profile);
-        return buildProfileResponse(savedProfile);
+        return buildProfileResponse(savedProfile, null);
     }
 
-    private ProfileResponse buildProfileResponse(UserProfile profile) {
+    private ProfileResponse buildProfileResponse(UserProfile profile, CustomUserDetails currentUserDetails) {
         return ProfileResponse.builder()
                 .userId(profile.getUserId())
                 .publicUserId(profile.getUser().getPublicUserId())
@@ -228,6 +236,16 @@ public class UserProfileService {
                 .graduationYear(extendedDataValue(profile, GRADUATION_YEAR_KEY))
                 .experience(extendedDataValue(profile, EXPERIENCE_KEY))
                 .extendedData(profile.getExtendedData())
+                .impersonationActive(currentUserDetails != null && currentUserDetails.isImpersonating())
+                .impersonationActorUserId(currentUserDetails != null && currentUserDetails.isImpersonating()
+                        ? currentUserDetails.getActorId() : null)
+                .impersonationActorEmail(currentUserDetails != null && currentUserDetails.isImpersonating()
+                        ? currentUserDetails.getActorEmail() : null)
+                .impersonationActorPermissions(currentUserDetails != null && currentUserDetails.isImpersonating()
+                        ? resolveEffectivePermissions(currentUserDetails.getActorUser()) : null)
+                .impersonationPurpose(currentUserDetails != null ? currentUserDetails.getImpersonationPurpose() : null)
+                .impersonationTargetRole(currentUserDetails != null ? currentUserDetails.getImpersonationTargetRole() : null)
+                .impersonationStartedAt(currentUserDetails != null ? currentUserDetails.getImpersonationStartedAt() : null)
                 .build();
     }
 
@@ -246,10 +264,10 @@ public class UserProfileService {
     }
 
     private List<String> resolveRoles(User user) {
-        return user.getRoles().stream()
+        Set<String> roles = user.getRoles().stream()
                 .map(role -> role.getName())
-                .sorted()
-                .collect(Collectors.toList());
+                .collect(Collectors.toCollection(HashSet::new));
+        return roles.stream().sorted().collect(Collectors.toList());
     }
 
     private List<String> resolveEffectivePermissions(User user) {

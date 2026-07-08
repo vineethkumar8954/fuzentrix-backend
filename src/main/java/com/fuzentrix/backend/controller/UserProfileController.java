@@ -22,7 +22,7 @@ public class UserProfileController {
     public ResponseEntity<ProfileResponse> getMyProfile(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(
-            userProfileService.getProfile(userDetails.getUser().getId())
+            userProfileService.getProfile(userDetails)
         );
     }
 

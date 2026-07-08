@@ -76,6 +76,25 @@ public class ZeptoMailOtpMailService implements OtpMailService {
 
     @Override
     @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
+    public void sendAdminLoginOtpEmail(String email, String otp, long expirySeconds) {
+        String escapedOtp = escapeHtml(otp);
+        sendOtpEmail(
+                email,
+                "Verify your Fuzentrix admin login",
+                "Your Fuzentrix admin login verification code is " + otp + ". It expires in " + Math.max(1, expirySeconds / 60) + " minutes.",
+                """
+                        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#111827">
+                          <p>Your Fuzentrix admin login verification code is:</p>
+                          <p style="font-size:24px;font-weight:700;letter-spacing:4px;">%s</p>
+                          <p>This code expires in %d minutes.</p>
+                          <p>If you did not attempt to sign in, please reset your password immediately.</p>
+                        </div>
+                        """.formatted(escapedOtp, Math.max(1, expirySeconds / 60))
+        );
+    }
+
+    @Override
+    @Retryable(retryFor = MailDeliveryException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000, multiplier = 2))
     public void sendWelcomeEmail(String email, String fullName, String tempPassword) {
         String escapedName = escapeHtml(fullName);
         String escapedPassword = escapeHtml(tempPassword);

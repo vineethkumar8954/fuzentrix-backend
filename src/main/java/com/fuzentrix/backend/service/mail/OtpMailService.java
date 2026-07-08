@@ -6,5 +6,7 @@ public interface OtpMailService {
 
     void sendPasswordResetOtpEmail(String email, String otp, long expirySeconds);
 
+    void sendAdminLoginOtpEmail(String email, String otp, long expirySeconds);
+
     void sendWelcomeEmail(String email, String fullName, String tempPassword);
 }

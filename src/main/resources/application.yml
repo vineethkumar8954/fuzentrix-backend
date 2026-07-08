@@ -100,6 +100,13 @@ app:
       scheduled:
         enabled: false
       cron: "0 0 2 * * SUN"
+  super-admin-access:
+    expiration-ms: ${APP_SUPER_ADMIN_ACCESS_EXPIRATION_MS:1800000}
+  admin-login-2fa:
+    secret: ${APP_ADMIN_LOGIN_2FA_SECRET:${APP_OTP_SECRET:local-dev-admin-login-2fa-secret}}
+    expiry-seconds: ${APP_ADMIN_LOGIN_2FA_EXPIRY_SECONDS:300}
+    resend-cooldown-seconds: ${APP_ADMIN_LOGIN_2FA_RESEND_COOLDOWN_SECONDS:60}
+    max-attempts: ${APP_ADMIN_LOGIN_2FA_MAX_ATTEMPTS:5}
   otp:
     secret: ${APP_OTP_SECRET:local-dev-otp-secret}
     expiry-seconds: ${APP_OTP_EXPIRY_SECONDS:600}

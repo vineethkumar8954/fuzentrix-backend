@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.UUID;
 import com.fuzentrix.backend.service.RedisSessionService;
 
 @Component
@@ -27,6 +28,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final RedisSessionService redisSessionService;
 
     public static final String ACCESS_TOKEN_COOKIE_NAME = "access_token";
+    public static final String USER_VIEW_COOKIE_NAME = "super_admin_view_token";
 
     @Override
     protected void doFilterInternal(
@@ -51,10 +53,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             final String userEmail = jwtService.extractUsername(jwt);
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+                CustomUserDetails actorDetails = (CustomUserDetails) this.userDetailsService.loadUserByUsername(userEmail);
                 
-                if (jwtService.isTokenValid(jwt, userDetails)) {
-                    boolean isStudent = userDetails.getAuthorities().stream()
+                if (jwtService.isTokenValid(jwt, actorDetails)) {
+                    boolean isStudent = actorDetails.getAuthorities().stream()
                             .anyMatch(a -> a.getAuthority().equals("STUDENT") || a.getAuthority().equals("ROLE_STUDENT"));
                     
                     if (isStudent) {
@@ -70,10 +72,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         }
                     }
 
+                    UserDetails authenticatedDetails = resolveEffectiveUserDetails(request, actorDetails);
+
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            userDetails,
+                            authenticatedDetails,
                             null,
-                            userDetails.getAuthorities()
+                            authenticatedDetails.getAuthorities()
                     );
                     authToken.setDetails(
                             new WebAuthenticationDetailsSource().buildDetails(request)
@@ -89,6 +93,48 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    private UserDetails resolveEffectiveUserDetails(HttpServletRequest request, CustomUserDetails actorDetails) {
+        if (!actorDetails.hasRole("SUPER_ADMIN")) {
+            return actorDetails;
+        }
+
+        String viewToken = extractCookie(request, USER_VIEW_COOKIE_NAME);
+        if (viewToken == null) {
+            return actorDetails;
+        }
+
+        try {
+            if (!jwtService.isTokenValid(viewToken, actorDetails)) {
+                return actorDetails;
+            }
+
+            String actorUserId = jwtService.extractClaim(viewToken, claims -> claims.get("actorUserId", String.class));
+            if (actorUserId == null || !actorUserId.equals(actorDetails.getActorId().toString())) {
+                return actorDetails;
+            }
+
+            String targetUserId = jwtService.extractClaim(viewToken, claims -> claims.get("targetUserId", String.class));
+            if (targetUserId == null) {
+                return actorDetails;
+            }
+
+            CustomUserDetails targetDetails = userDetailsService.loadUserById(UUID.fromString(targetUserId));
+            if (targetDetails.hasRole("SUPER_ADMIN")) {
+                return actorDetails;
+            }
+
+            return new CustomUserDetails(
+                    targetDetails.getUser(),
+                    actorDetails.getUser(),
+                    jwtService.extractClaim(viewToken, claims -> claims.get("purpose", String.class)),
+                    jwtService.extractClaim(viewToken, claims -> claims.get("targetRole", String.class)),
+                    jwtService.extractClaim(viewToken, claims -> claims.get("startedAt", String.class))
+            );
+        } catch (Exception ignored) {
+            return actorDetails;
+        }
+    }
+
     private void writeSessionReplacedError(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
@@ -96,9 +142,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private String extractJwtFromCookie(HttpServletRequest request) {
+        return extractCookie(request, ACCESS_TOKEN_COOKIE_NAME);
+    }
+
+    private String extractCookie(HttpServletRequest request, String cookieName) {
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
-                if (ACCESS_TOKEN_COOKIE_NAME.equals(cookie.getName())) {
+                if (cookieName.equals(cookie.getName())) {
                     return cookie.getValue();
                 }
             }

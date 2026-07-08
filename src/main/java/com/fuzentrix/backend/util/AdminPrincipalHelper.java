@@ -11,7 +11,7 @@ import java.util.UUID;
 public class AdminPrincipalHelper {
 
     public UUID getActorId(Authentication authentication) {
-        return ((CustomUserDetails) authentication.getPrincipal()).getId();
+        return ((CustomUserDetails) authentication.getPrincipal()).getActorId();
     }
 
     public boolean hasRole(Authentication authentication, String role) {

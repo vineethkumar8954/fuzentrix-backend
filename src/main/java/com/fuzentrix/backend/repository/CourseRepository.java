@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import com.fuzentrix.backend.enums.EnrollmentStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -69,6 +70,44 @@ public interface CourseRepository extends JpaRepository<Course, UUID>, JpaSpecif
             WHERE c.id = :courseId
             """)
     Optional<Course> findByIdWithAuthor(@Param("courseId") UUID courseId);
+
+    /**
+     * Returns published, non-deleted courses that the given user is NOT actively enrolled in
+     * (ACTIVE or COMPLETED enrollment excludes them; REVOKED or no enrollment keeps them visible).
+     * Used for the student explore catalog.
+     */
+    @Query(value = """
+            SELECT c FROM Course c
+            JOIN FETCH c.author a
+            LEFT JOIN FETCH a.userProfile up
+            WHERE c.status = :published
+              AND c.isDeleted = false
+              AND (:search IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
+              AND NOT EXISTS (
+                SELECT 1 FROM Enrollment e
+                WHERE e.course.id = c.id
+                  AND e.user.id = :userId
+                  AND e.status IN :activeStatuses
+              )
+            """,
+            countQuery = """
+            SELECT COUNT(c) FROM Course c
+            WHERE c.status = :published
+              AND c.isDeleted = false
+              AND (:search IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
+              AND NOT EXISTS (
+                SELECT 1 FROM Enrollment e
+                WHERE e.course.id = c.id
+                  AND e.user.id = :userId
+                  AND e.status IN :activeStatuses
+              )
+            """)
+    Page<Course> findPublishedCoursesNotEnrolledByUser(
+            @Param("userId") UUID userId,
+            @Param("published") PublishStatus published,
+            @Param("search") String search,
+            @Param("activeStatuses") List<com.fuzentrix.backend.enums.EnrollmentStatus> activeStatuses,
+            Pageable pageable);
 
     @Query(nativeQuery = true,
         value = """

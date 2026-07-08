@@ -6,6 +6,7 @@ import com.fuzentrix.backend.dto.response.ItemDetailResponse;
 import com.fuzentrix.backend.dto.response.SectionItemResponse;
 import com.fuzentrix.backend.entity.*;
 import com.fuzentrix.backend.enums.ContentReleaseTrack;
+import com.fuzentrix.backend.enums.ItemType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.ResourceType;
 import com.fuzentrix.backend.enums.UploadStatus;
@@ -99,6 +100,19 @@ public class InstructorItemService {
     public SectionItemResponse updateItem(UUID courseId, Long itemId, UpdateItemRequest req, UUID userId) {
         authHelper.loadAndAuthorize(courseId, userId);
         SectionItem item = resourceValidator.validateItem(itemId, courseId);
+
+        // previewEnabled is a metadata-only toggle. PUBLISHED items bypass the mutability
+        // guard for this field so instructors can enable/disable preview without unpublishing.
+        if (req.getPreviewEnabled() != null) {
+            if (!supportsStudentPreview(item)) {
+                throw new BadRequestException("Preview is only supported for VIDEO and RESOURCE items");
+            }
+            item.setPreviewEnabled(req.getPreviewEnabled());
+            if (item.getStatus() == PublishStatus.PUBLISHED) {
+                return toSectionItemResponse(itemRepository.save(item));
+            }
+        }
+
         contentGuard.assertItemMutable(item);
 
         ContentReleaseTrack track = item.getContentReleaseTrack();
@@ -106,7 +120,8 @@ public class InstructorItemService {
 
         if (isAnnounced) {
             boolean titleChanging = req.getTitle() != null && !req.getTitle().equals(item.getTitle());
-            boolean dateChanging = req.getAvailableAt() != null;
+            boolean dateChanging = (req.getAvailableAt() != null && !req.getAvailableAt().equals(item.getAvailableAt()))
+                    || req.isClearAvailableAt();
             if (titleChanging || dateChanging) {
                 throw new BadRequestException(
                         "Title and scheduled date are frozen after announcement approval. Contact admin to make changes.");
@@ -114,7 +129,9 @@ public class InstructorItemService {
         }
 
         item.setTitle(req.getTitle());
-        if (req.getAvailableAt() != null) {
+        if (req.isClearAvailableAt()) {
+            item.setAvailableAt(null);
+        } else if (req.getAvailableAt() != null) {
             if (req.getAvailableAt().isBefore(OffsetDateTime.now())) {
                 throw new BadRequestException("availableAt must be a future date");
             }
@@ -183,6 +200,10 @@ public class InstructorItemService {
                     throw new BadRequestException(
                             "Cannot submit for announcement from track: " + item.getContentReleaseTrack()
                             + ". Only SCHEDULED items can be submitted for announcement.");
+                }
+                if (item.getAvailableAt() != null && item.getAvailableAt().isBefore(OffsetDateTime.now())) {
+                    throw new BadRequestException(
+                            "The scheduled date is in the past. Update it before submitting for announcement.");
                 }
                 item.setContentReleaseTrack(ContentReleaseTrack.PENDING_ANNOUNCEMENT);
                 item.setStatus(PublishStatus.IN_REVIEW);
@@ -463,7 +484,12 @@ public class InstructorItemService {
                 .status(item.getStatus().name())
                 .contentReleaseTrack(item.getContentReleaseTrack().name())
                 .availableAt(item.getAvailableAt())
+                .previewEnabled(item.getPreviewEnabled())
                 .build();
+    }
+
+    private boolean supportsStudentPreview(SectionItem item) {
+        return item.getItemType() == ItemType.VIDEO || item.getItemType() == ItemType.RESOURCE;
     }
 
     // -------------------------------------------------------------------------

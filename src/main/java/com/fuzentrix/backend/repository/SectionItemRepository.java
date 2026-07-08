@@ -115,6 +115,23 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
             @Param("now") OffsetDateTime now);
 
     @Query("""
+        SELECT si FROM SectionItem si
+        JOIN si.section cs
+        WHERE si.id = :itemId
+          AND cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND cs.status IN (:published, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE)
+          AND (si.availableAt IS NULL OR si.availableAt <= :now)
+        """)
+    Optional<SectionItem> findExploreVisiblePublishedItem(
+            @Param("courseId") UUID courseId,
+            @Param("itemId") Long itemId,
+            @Param("published") PublishStatus published,
+            @Param("now") OffsetDateTime now);
+
+    @Query("""
         SELECT COUNT(si) FROM SectionItem si
         JOIN si.section cs
         WHERE cs.course.id = :courseId
@@ -148,4 +165,22 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
         ORDER BY s.sortOrder ASC, si.sortOrder ASC
         """)
     List<SectionItem> findAllByCourseIdAndNotDeleted(@Param("courseId") UUID courseId);
+
+    @Query("""
+        SELECT COUNT(si) FROM SectionItem si
+        JOIN si.section cs
+        WHERE cs.course.id = :courseId
+          AND si.isDeleted = false
+          AND si.previewEnabled = true
+          AND si.status = :published
+          AND cs.isDeleted = false
+          AND si.itemType IN :previewableTypes
+          AND cs.status IN (:published, com.fuzentrix.backend.enums.PublishStatus.PENDING_DELETE)
+          AND (si.availableAt IS NULL OR si.availableAt <= :now)
+        """)
+    long countPreviewEnabledByCourseId(
+            @Param("courseId") UUID courseId,
+            @Param("published") PublishStatus published,
+            @Param("previewableTypes") Collection<ItemType> previewableTypes,
+            @Param("now") OffsetDateTime now);
 }

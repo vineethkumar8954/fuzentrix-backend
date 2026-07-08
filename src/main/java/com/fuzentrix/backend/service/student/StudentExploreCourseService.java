@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -44,6 +45,8 @@ public class StudentExploreCourseService {
 
     private static final List<EnrollmentStatus> ACTIVE_STATUSES =
             List.of(EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED);
+    private static final Set<ItemType> EXPLORE_PREVIEW_TYPES =
+            Set.of(ItemType.VIDEO, ItemType.RESOURCE);
     private static final int DEFAULT_PAGE = 0;
     private static final int DEFAULT_SIZE = 24;
 
@@ -61,6 +64,7 @@ public class StudentExploreCourseService {
 
         String searchParam = (search != null && !search.isBlank()) ? search.trim() : null;
 
+        OffsetDateTime now = OffsetDateTime.now();
         Page<Course> courses = courseRepository.findPublishedCoursesNotEnrolledByUser(
                 userId, PublishStatus.PUBLISHED, searchParam, ACTIVE_STATUSES, pageable);
 
@@ -68,7 +72,7 @@ public class StudentExploreCourseService {
             long totalItems = itemRepository.countCompletablePublishedItemsByCourseId(
                     course.getId(), PublishStatus.PUBLISHED, ItemType.CODING_TASK);
             long previewItems = itemRepository.countPreviewEnabledByCourseId(
-                    course.getId(), PublishStatus.PUBLISHED);
+                    course.getId(), PublishStatus.PUBLISHED, EXPLORE_PREVIEW_TYPES, now);
             String thumbnailUrl = resolveThumbnail(course.getThumbnailImgKey());
             String authorName = resolveAuthorName(course);
             return ExploreCourseSummaryResponse.builder()
@@ -171,12 +175,10 @@ public class StudentExploreCourseService {
             throw new ForbiddenException("You are enrolled in this course. Use the regular course player.");
         }
 
-        SectionItem item = itemRepository.findByIdAndSectionCourseIdAndIsDeletedFalse(itemId, courseId)
+        SectionItem item = itemRepository.findExploreVisiblePublishedItem(
+                        courseId, itemId, PublishStatus.PUBLISHED, OffsetDateTime.now())
                 .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
 
-        if (item.getStatus() != PublishStatus.PUBLISHED) {
-            throw new ResourceNotFoundException("Item not found");
-        }
         if (item.getItemType() != requiredType) {
             throw new com.fuzentrix.backend.exception.BadRequestException(
                     "This endpoint is only available for " + requiredType.name() + " items");
@@ -196,7 +198,8 @@ public class StudentExploreCourseService {
                 .sortOrder(item.getSortOrder())
                 .locked(lockReason != LockReason.NONE)
                 .lockReason(lockReason.name())
-                .previewEnabled(Boolean.TRUE.equals(item.getPreviewEnabled()))
+                .previewEnabled(isExplorePreviewSupported(item.getItemType())
+                        && Boolean.TRUE.equals(item.getPreviewEnabled()))
                 .durationSeconds(item.getVideoContent() != null ? item.getVideoContent().getDurationSeconds() : null)
                 .resourceType(item.getResourceContent() != null && item.getResourceContent().getResourceType() != null
                         ? item.getResourceContent().getResourceType().name() : null)
@@ -210,6 +213,10 @@ public class StudentExploreCourseService {
         return Boolean.TRUE.equals(item.getPreviewEnabled())
                 ? LockReason.NONE
                 : LockReason.PREVIEW_LOCKED;
+    }
+
+    private boolean isExplorePreviewSupported(ItemType itemType) {
+        return EXPLORE_PREVIEW_TYPES.contains(itemType);
     }
 
     private String resolveThumbnail(String thumbnailImgKey) {

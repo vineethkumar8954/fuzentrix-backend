@@ -6,6 +6,7 @@ import com.fuzentrix.backend.dto.response.ItemDetailResponse;
 import com.fuzentrix.backend.dto.response.SectionItemResponse;
 import com.fuzentrix.backend.entity.*;
 import com.fuzentrix.backend.enums.ContentReleaseTrack;
+import com.fuzentrix.backend.enums.ItemType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.enums.ResourceType;
 import com.fuzentrix.backend.enums.UploadStatus;
@@ -103,6 +104,9 @@ public class InstructorItemService {
         // previewEnabled is a metadata-only toggle. PUBLISHED items bypass the mutability
         // guard for this field so instructors can enable/disable preview without unpublishing.
         if (req.getPreviewEnabled() != null) {
+            if (!supportsStudentPreview(item)) {
+                throw new BadRequestException("Preview is only supported for VIDEO and RESOURCE items");
+            }
             item.setPreviewEnabled(req.getPreviewEnabled());
             if (item.getStatus() == PublishStatus.PUBLISHED) {
                 return toSectionItemResponse(itemRepository.save(item));
@@ -482,6 +486,10 @@ public class InstructorItemService {
                 .availableAt(item.getAvailableAt())
                 .previewEnabled(item.getPreviewEnabled())
                 .build();
+    }
+
+    private boolean supportsStudentPreview(SectionItem item) {
+        return item.getItemType() == ItemType.VIDEO || item.getItemType() == ItemType.RESOURCE;
     }
 
     // -------------------------------------------------------------------------

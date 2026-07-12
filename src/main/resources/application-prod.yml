@@ -10,6 +10,19 @@ spring:
       maximum-pool-size: 20
 
 app:
+  ai:
+    enabled: true
+    provider: openai
+    timeout-seconds: ${APP_AI_TIMEOUT_SECONDS:20}
+    max-history-turns: ${APP_AI_MAX_HISTORY_TURNS:6}
+    openai:
+      api-key: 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
+      base-url: ${APP_AI_OPENAI_BASE_URL:https://api.openai.com/v1}
+      model: ${APP_AI_OPENAI_MODEL:gpt-5.4-mini}
+    gemini:
+      api-key: ${APP_AI_GEMINI_API_KEY:}
+      base-url: ${APP_AI_GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+      model: ${APP_AI_GEMINI_MODEL:gemini-2.5-flash-lite}
   jwt:
     # Fail fast if JWT_SECRET is not set. No hardcoded fallback!
     secret: ${JWT_SECRET}

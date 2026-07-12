@@ -143,6 +143,20 @@ app:
       url: ${APP_MAIL_ZEPTO_URL:https://api.zeptomail.in/v1.1/email}
       token: ${APP_MAIL_ZEPTO_TOKEN:}
       agent-alias: ${APP_MAIL_ZEPTO_AGENT_ALIAS:}
+  ai:
+    # Demo-only local config. Move these to environment variables immediately after the demo.
+    enabled: true
+    provider: openai
+    timeout-seconds: 20
+    max-history-turns: 6
+    openai:
+      api-key: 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
+      base-url: https://api.openai.com/v1
+      model: gpt-5.4-mini
+    gemini:
+      api-key: replace-me
+      base-url: https://generativelanguage.googleapis.com/v1beta
+      model: gemini-2.5-flash-lite
 
 ffmpeg:
   binary-path: ${FFMPEG_PATH:/usr/bin/ffmpeg}

@@ -49,7 +49,7 @@ public class InstructorCourseService {
                 .title(req.getTitle())
                 .description(req.getDescription())
                 .author(author)
-                .status(PublishStatus.PENDING_CREATE)
+                .status(PublishStatus.DRAFT)
                 .unlockStrategy(req.getUnlockStrategy() != null
                         ? req.getUnlockStrategy()
                         : CourseUnlockStrategy.OPEN_ALL)
@@ -137,9 +137,48 @@ public class InstructorCourseService {
         if (course.getStatus() == PublishStatus.PENDING_DELETE) {
             throw new BadRequestException("Course deletion is already pending review.");
         }
-        course.setStatus(PublishStatus.PENDING_DELETE);
+
+        boolean hasPublishedItems = course.getSections().stream()
+                .flatMap(s -> s.getItems().stream())
+                .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
+
+        if (course.getStatus() == PublishStatus.DRAFT && !hasPublishedItems) {
+            course.setIsDeleted(true);
+            course.setDeletedAt(OffsetDateTime.now());
+            course.setDeletedBy(userId);
+        } else {
+            course.setStatus(PublishStatus.PENDING_DELETE);
+        }
+
         course.setUpdatedBy(userId);
         courseRepository.save(course);
+    }
+
+    @Transactional
+    public CourseResponse updateCourseStatus(UUID courseId, String action, UUID userId) {
+        log.debug("updateCourseStatus courseId={} action={} userId={}", courseId, action, userId);
+        Course course = authHelper.loadAndAuthorize(courseId, userId);
+        String upperAction = action.toUpperCase();
+
+        if (upperAction.equals("SUBMIT_FOR_REVIEW")) {
+            if (course.getStatus() != PublishStatus.DRAFT && course.getStatus() != PublishStatus.NEEDS_REVISION) {
+                throw new BadRequestException("Only courses in DRAFT or NEEDS_REVISION can be submitted for publish review");
+            }
+            
+            boolean hasApprovedItem = course.getSections().stream()
+                    .flatMap(s -> s.getItems().stream())
+                    .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
+                    
+            if (!hasApprovedItem) {
+                throw new BadRequestException("Course must have at least one published item to be submitted for review");
+            }
+            course.setStatus(PublishStatus.IN_REVIEW);
+        } else {
+            throw new BadRequestException("Unknown action: " + action);
+        }
+        
+        course.setUpdatedBy(userId);
+        return toCourseResponse(courseRepository.save(course));
     }
 
     private CourseResponse toCourseResponse(Course course) {

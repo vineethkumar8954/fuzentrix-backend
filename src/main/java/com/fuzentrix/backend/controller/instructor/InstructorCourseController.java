@@ -133,4 +133,16 @@ public class InstructorCourseController {
                 .success(true).statusCode(200).message("Course deleted").data(null).build());
     }
 
+    @Operation(summary = "Submit course for review or withdraw",
+            description = "SUBMIT_FOR_REVIEW: DRAFT/NEEDS_REVISION → IN_REVIEW. WITHDRAW: IN_REVIEW → DRAFT.")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @PatchMapping("/courses/{courseId}/status")
+    public ResponseEntity<ApiResult<CourseResponse>> updateCourseStatus(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable java.util.UUID courseId,
+            @RequestParam String action) {
+        CourseResponse data = courseService.updateCourseStatus(courseId, action, currentUser.getId());
+        return ResponseEntity.ok(ApiResult.ok(data));
+    }
+
 }

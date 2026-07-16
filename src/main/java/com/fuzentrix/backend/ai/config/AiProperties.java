@@ -15,8 +15,17 @@ public class AiProperties {
     private String provider = "openai";
     private int timeoutSeconds = 20;
     private int maxHistoryTurns = 6;
+    private long sessionTtlSeconds = 7200;
+    private RateLimit rateLimit = new RateLimit();
     private OpenAi openai = new OpenAi();
     private Gemini gemini = new Gemini();
+
+    @Getter
+    @Setter
+    public static class RateLimit {
+        private int maxRequestsPerWindow = 20;
+        private int windowSeconds = 60;
+    }
 
     @Getter
     @Setter

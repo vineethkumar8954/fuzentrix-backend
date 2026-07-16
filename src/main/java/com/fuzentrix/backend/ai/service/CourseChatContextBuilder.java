@@ -1,6 +1,7 @@
 package com.fuzentrix.backend.ai.service;
 
 import com.fuzentrix.backend.ai.model.CourseChatContext;
+import com.fuzentrix.backend.ai.model.CourseChatItemContext;
 import com.fuzentrix.backend.entity.Course;
 import com.fuzentrix.backend.entity.CourseSection;
 import com.fuzentrix.backend.entity.CodingTask;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -59,27 +61,29 @@ public class CourseChatContextBuilder {
         List<SectionItem> visibleItems = sectionItemRepository.findVisibleItemsForCourse(
                 courseId, PublishStatus.PUBLISHED, ANNOUNCED_TRACKS);
 
-        StringBuilder context = new StringBuilder();
-        context.append("Course title: ").append(orFallback(course.getTitle())).append('\n');
-        context.append("Course description: ").append(orFallback(course.getDescription())).append('\n');
-        context.append("Visible course sections:\n");
-
-        visibleItems.stream()
+        List<String> visibleSectionTitles = visibleItems.stream()
                 .map(SectionItem::getSection)
                 .distinct()
                 .sorted(Comparator.comparingInt(CourseSection::getSortOrder))
-                .forEach(section -> context.append("- ").append(orFallback(section.getTitle())).append('\n'));
+                .map(section -> orFallback(section.getTitle()))
+                .toList();
 
         boolean usedItemContext = false;
+        CourseChatItemContext activeItem = null;
         if (itemId != null) {
             SectionItem selectedItem = resolveAccessibleItem(enrollment, courseId, itemId, visibleItems);
             if (selectedItem != null) {
-                appendItemContext(context, selectedItem);
+                activeItem = buildItemContext(selectedItem);
                 usedItemContext = true;
             }
         }
 
-        return new CourseChatContext(context.toString().trim(), usedItemContext);
+        return new CourseChatContext(
+                orFallback(course.getTitle()),
+                orFallback(course.getDescription()),
+                visibleSectionTitles,
+                activeItem,
+                usedItemContext);
     }
 
     private SectionItem resolveAccessibleItem(
@@ -97,58 +101,56 @@ public class CourseChatContextBuilder {
                 .orElse(null);
     }
 
-    private void appendItemContext(StringBuilder context, SectionItem item) {
-        context.append('\n');
-        context.append("Active lesson title: ").append(orFallback(item.getTitle())).append('\n');
-        context.append("Active lesson type: ").append(item.getItemType().name()).append('\n');
-
+    private CourseChatItemContext buildItemContext(SectionItem item) {
+        List<String> details = new ArrayList<>();
         switch (item.getItemType()) {
-            case CODING_TASK -> appendCodingTaskContext(context, item);
-            case RESOURCE -> appendResourceContext(context, item);
-            case QUIZ -> appendQuizContext(context, item);
-            case VIDEO -> context.append("Active lesson detail: Detailed video transcript/content is not available right now.\n");
+            case CODING_TASK -> appendCodingTaskContext(details, item);
+            case RESOURCE -> appendResourceContext(details, item);
+            case QUIZ -> appendQuizContext(details, item);
+            case VIDEO -> details.add("Active lesson detail: Detailed lecture transcript/content is not available right now.");
         }
+        return new CourseChatItemContext(
+                orFallback(item.getTitle()),
+                item.getItemType().name(),
+                List.copyOf(details));
     }
 
-    private void appendCodingTaskContext(StringBuilder context, SectionItem item) {
+    private void appendCodingTaskContext(List<String> details, SectionItem item) {
         CodingTask codingTask = codingTaskRepository.findByItemId(item.getId()).orElse(null);
         if (codingTask == null) {
-            context.append("Coding task detail: Not available.\n");
+            details.add("Coding task detail: Not available.");
             return;
         }
 
-        context.append("Coding problem statement: ").append(orFallback(codingTask.getProblemStatement())).append('\n');
-        context.append("Coding starter code: ").append(orFallback(codingTask.getStarterCode())).append('\n');
+        details.add("Coding problem statement: " + orFallback(codingTask.getProblemStatement()));
+        details.add("Coding starter code: " + orFallback(codingTask.getStarterCode()));
     }
 
-    private void appendResourceContext(StringBuilder context, SectionItem item) {
+    private void appendResourceContext(List<String> details, SectionItem item) {
         ResourceContent resourceContent = resourceContentRepository.findByItemId(item.getId()).orElse(null);
         if (resourceContent == null) {
-            context.append("Resource detail: Not available.\n");
+            details.add("Resource detail: Not available.");
             return;
         }
 
-        context.append("Resource type: ").append(resourceContent.getResourceType() != null
+        details.add("Resource type: " + (resourceContent.getResourceType() != null
                 ? resourceContent.getResourceType().name()
-                : "UNKNOWN").append('\n');
+                : "UNKNOWN"));
     }
 
-    private void appendQuizContext(StringBuilder context, SectionItem item) {
+    private void appendQuizContext(List<String> details, SectionItem item) {
         Quiz quiz = quizRepository.findByItemId(item.getId()).orElse(null);
         if (quiz == null) {
-            context.append("Quiz detail: Not available.\n");
+            details.add("Quiz detail: Not available.");
             return;
         }
 
-        context.append("Quiz passing score percentage: ")
-                .append(quiz.getPassingScorePercentage() != null ? quiz.getPassingScorePercentage() : "Not set")
-                .append('\n');
-        context.append("Quiz max attempts: ")
-                .append(quiz.getMaxAttempts() != null ? quiz.getMaxAttempts() : "Unlimited")
-                .append('\n');
-        context.append("Quiz time limit seconds: ")
-                .append(quiz.getTimeLimitSeconds() != null ? quiz.getTimeLimitSeconds() : "Unlimited")
-                .append('\n');
+        details.add("Quiz passing score percentage: "
+                + (quiz.getPassingScorePercentage() != null ? quiz.getPassingScorePercentage() : "Not set"));
+        details.add("Quiz max attempts: "
+                + (quiz.getMaxAttempts() != null ? quiz.getMaxAttempts() : "Unlimited"));
+        details.add("Quiz time limit seconds: "
+                + (quiz.getTimeLimitSeconds() != null ? quiz.getTimeLimitSeconds() : "Unlimited"));
     }
 
     private String orFallback(String value) {

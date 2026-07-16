@@ -20,19 +20,6 @@ public class StudentAiChatRequest {
 
     private Long itemId;
 
-    @Valid
-    private List<HistoryMessage> history = new ArrayList<>();
-
-    @Getter
-    @Setter
-    public static class HistoryMessage {
-
-        @NotBlank(message = "role is required")
-        @Pattern(regexp = "user|assistant", message = "role must be user or assistant")
-        private String role;
-
-        @NotBlank(message = "content is required")
-        @Size(max = 2000, message = "content must be at most 2000 characters")
-        private String content;
-    }
+    @Size(max = 120, message = "sessionId must be at most 120 characters")
+    private String sessionId;
 }

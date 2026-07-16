@@ -12,11 +12,15 @@ spring:
 app:
   ai:
     enabled: true
-    provider: openai
+    provider: ${APP_AI_PROVIDER:openai}
     timeout-seconds: ${APP_AI_TIMEOUT_SECONDS:20}
     max-history-turns: ${APP_AI_MAX_HISTORY_TURNS:6}
+    session-ttl-seconds: ${APP_AI_SESSION_TTL_SECONDS:7200}
+    rate-limit:
+      max-requests-per-window: ${APP_AI_RATE_LIMIT_MAX_REQUESTS_PER_WINDOW:20}
+      window-seconds: ${APP_AI_RATE_LIMIT_WINDOW_SECONDS:60}
     openai:
-      api-key: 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
+      api-key: ${APP_AI_OPENAI_API_KEY:}
       base-url: ${APP_AI_OPENAI_BASE_URL:https://api.openai.com/v1}
       model: ${APP_AI_OPENAI_MODEL:gpt-5.4-mini}
     gemini:

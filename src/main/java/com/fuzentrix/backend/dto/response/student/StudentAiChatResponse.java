@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.OffsetDateTime;
+
 @Getter
 @Setter
 @Builder
@@ -14,4 +16,6 @@ public class StudentAiChatResponse {
     private String provider;
     private String model;
     private boolean usedItemContext;
+    private String sessionId;
+    private OffsetDateTime sessionExpiresAt;
 }

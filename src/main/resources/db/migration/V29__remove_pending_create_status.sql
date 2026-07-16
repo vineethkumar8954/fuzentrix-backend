@@ -6,3 +6,6 @@ UPDATE review_logs SET previous_status = 'DRAFT' WHERE previous_status = 'PENDIN
 UPDATE review_logs SET new_status = 'DRAFT' WHERE new_status = 'PENDING_CREATE';
 UPDATE item_revisions SET status = 'DRAFT' WHERE status = 'PENDING_CREATE';
 
+-- Update sections and items to remove PENDING_CREATE
+UPDATE course_sections SET status = 'DRAFT' WHERE status = 'PENDING_CREATE';
+UPDATE section_items SET status = 'DRAFT' WHERE status = 'PENDING_CREATE';

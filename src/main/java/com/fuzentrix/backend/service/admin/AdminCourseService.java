@@ -134,9 +134,9 @@ public class AdminCourseService {
             UUID courseId, AdminCourseStatusRequest req, UUID actorId, String ipAddress) {
 
         String action = req.getAction().toUpperCase();
-        if (!Set.of("PUBLISH", "UNPUBLISH", "APPROVE_CREATE", "REJECT_CREATE", "APPROVE_DELETE", "REJECT_DELETE", "REJECT_PUBLISH").contains(action)) {
+        if (!Set.of("PUBLISH", "UNPUBLISH", "APPROVE_DELETE", "REJECT_DELETE", "REJECT_PUBLISH").contains(action)) {
             throw new BadRequestException(
-                    "Unknown action: " + req.getAction() + ". Allowed: PUBLISH, UNPUBLISH, APPROVE_CREATE, REJECT_CREATE, APPROVE_DELETE, REJECT_DELETE, REJECT_PUBLISH");
+                    "Unknown action: " + req.getAction() + ". Allowed: PUBLISH, UNPUBLISH, APPROVE_DELETE, REJECT_DELETE, REJECT_PUBLISH");
         }
 
         Course course = courseRepository.findById(courseId)

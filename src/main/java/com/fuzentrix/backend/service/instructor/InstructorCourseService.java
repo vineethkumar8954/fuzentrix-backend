@@ -165,14 +165,19 @@ public class InstructorCourseService {
                 throw new BadRequestException("Only courses in DRAFT or NEEDS_REVISION can be submitted for publish review");
             }
             
-            boolean hasApprovedItem = course.getSections().stream()
+            boolean hasPublishedItem = course.getSections().stream()
                     .flatMap(s -> s.getItems().stream())
                     .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
                     
-            if (!hasApprovedItem) {
+            if (!hasPublishedItem) {
                 throw new BadRequestException("Course must have at least one published item to be submitted for review");
             }
             course.setStatus(PublishStatus.IN_REVIEW);
+        } else if (upperAction.equals("WITHDRAW")) {
+            if (course.getStatus() != PublishStatus.IN_REVIEW) {
+                throw new BadRequestException("Only courses IN_REVIEW can be withdrawn");
+            }
+            course.setStatus(PublishStatus.DRAFT);
         } else {
             throw new BadRequestException("Unknown action: " + action);
         }

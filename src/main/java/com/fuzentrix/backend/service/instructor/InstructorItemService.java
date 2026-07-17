@@ -59,6 +59,10 @@ public class InstructorItemService {
             throw new BadRequestException("availableAt must be a future date");
         }
 
+        if (req.getAvailableAt() != null && track == ContentReleaseTrack.DIRECT) {
+            throw new BadRequestException("Cannot set a release date on DIRECT track items");
+        }
+
         int sortOrder = itemRepository.findMaxSortOrderBySectionId(sectionId) + 1;
 
         SectionItem item = SectionItem.builder()
@@ -126,6 +130,26 @@ public class InstructorItemService {
                 throw new BadRequestException(
                         "Title and scheduled date are frozen after announcement approval. Contact admin to make changes.");
             }
+        }
+
+        if (req.getContentReleaseTrack() != null) {
+            if (item.getStatus() != PublishStatus.DRAFT) {
+                throw new BadRequestException("Track can only be changed while the item is in DRAFT");
+            }
+            if (item.getContentReleaseTrack() == ContentReleaseTrack.ANNOUNCED) {
+                throw new BadRequestException("Cannot change the track of an announced item");
+            }
+            if (req.getContentReleaseTrack() != ContentReleaseTrack.DIRECT && req.getContentReleaseTrack() != ContentReleaseTrack.SCHEDULED) {
+                throw new BadRequestException("Track can only be set to DIRECT or SCHEDULED");
+            }
+            if (req.getContentReleaseTrack() == ContentReleaseTrack.DIRECT) {
+                item.setAvailableAt(null);
+            }
+            item.setContentReleaseTrack(req.getContentReleaseTrack());
+        }
+
+        if (req.getAvailableAt() != null && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT) {
+            throw new BadRequestException("Cannot set a release date on DIRECT track items");
         }
 
         item.setTitle(req.getTitle());
@@ -221,31 +245,9 @@ public class InstructorItemService {
                 }
                 item.setStatus(PublishStatus.DRAFT);
             }
-            case "SWITCH_TO_DIRECT" -> {
-                if (item.getStatus() != PublishStatus.DRAFT) {
-                    throw new BadRequestException(
-                            "Can only switch paths while in DRAFT status (current: " + item.getStatus() + ")");
-                }
-                if (item.getContentReleaseTrack() != ContentReleaseTrack.SCHEDULED) {
-                    throw new BadRequestException(
-                            "Cannot switch to DIRECT from track: " + item.getContentReleaseTrack());
-                }
-                item.setContentReleaseTrack(ContentReleaseTrack.DIRECT);
-            }
-            case "SWITCH_TO_SCHEDULED" -> {
-                if (item.getStatus() != PublishStatus.DRAFT) {
-                    throw new BadRequestException(
-                            "Can only switch paths while in DRAFT status (current: " + item.getStatus() + ")");
-                }
-                if (item.getContentReleaseTrack() != ContentReleaseTrack.DIRECT) {
-                    throw new BadRequestException(
-                            "Cannot switch to SCHEDULED from track: " + item.getContentReleaseTrack());
-                }
-                item.setContentReleaseTrack(ContentReleaseTrack.SCHEDULED);
-            }
             default -> throw new BadRequestException(
                     "Unknown action: " + action
-                    + ". Allowed: SUBMIT_FOR_REVIEW, SUBMIT_FOR_ANNOUNCEMENT, WITHDRAW, SWITCH_TO_DIRECT, SWITCH_TO_SCHEDULED");
+                    + ". Allowed: SUBMIT_FOR_REVIEW, SUBMIT_FOR_ANNOUNCEMENT, WITHDRAW");
         }
 
         item.setUpdatedBy(userId);

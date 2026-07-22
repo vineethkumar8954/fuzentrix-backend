@@ -1,5 +1,6 @@
 package com.fuzentrix.backend.dto.response.admin;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -35,6 +36,7 @@ public class AdminUserDetailResponse {
     @Builder
     public static class PermissionOverrideDto {
         private final String permissionName;
+        @JsonProperty("isGranted")
         private final boolean isGranted;
     }
 }

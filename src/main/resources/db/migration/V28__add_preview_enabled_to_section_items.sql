@@ -1,0 +1,2 @@
+ALTER TABLE section_items
+    ADD COLUMN IF NOT EXISTS preview_enabled BOOLEAN NOT NULL DEFAULT FALSE;

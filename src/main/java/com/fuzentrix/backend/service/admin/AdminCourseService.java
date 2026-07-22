@@ -282,6 +282,8 @@ public class AdminCourseService {
                                         .type(si.getItemType().name())
                                         .status(si.getStatus().name())
                                         .sortOrder(si.getSortOrder())
+                                        .contentReleaseTrack(si.getContentReleaseTrack().name())
+                                        .availableAt(si.getAvailableAt())
                                         .build(),
                                         Collectors.toList())));
 

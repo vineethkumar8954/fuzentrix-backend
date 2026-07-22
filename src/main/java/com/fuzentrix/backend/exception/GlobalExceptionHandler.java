@@ -56,6 +56,12 @@ public class GlobalExceptionHandler {
                 .body(ApiResult.error(401, ex.getMessage()));
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiResult<Void>> handleForbiddenException(ForbiddenException ex) {
+        return ResponseEntity.status(403)
+                .body(ApiResult.error(403, ex.getMessage()));
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResult<Void>> handleAuthenticationFailed(AuthenticationException ex) {
         return ResponseEntity.status(401)
@@ -122,6 +128,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<Void>> handleServiceUnavailable(ServiceUnavailableException ex) {
         return ResponseEntity.status(503)
                 .body(ApiResult.error(503, ex.getMessage()));
+    }
+
+    @ExceptionHandler(StorageException.class)
+    public ResponseEntity<ApiResult<Void>> handleStorageUnavailable(StorageException ex) {
+        log.error("Storage operation failed: {}", ex.getMessage(), ex);
+        return ResponseEntity.status(503)
+                .body(ApiResult.error(503, "Upload storage is temporarily unavailable"));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

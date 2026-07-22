@@ -1,4 +1,4 @@
-# Production profile - activate with: SPRING_PROFILES_ACTIVE=prod
+# Production profile — activate with: spring.profiles.active=prod
 # These settings override the base application.yml for production deployments.
 
 spring:
@@ -8,7 +8,7 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 20
- 
+      
 
 app:
   jwt:

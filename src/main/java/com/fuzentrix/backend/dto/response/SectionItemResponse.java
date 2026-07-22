@@ -33,4 +33,7 @@ public class SectionItemResponse {
 
     @Schema(description = "Planned release date. Null means immediately on publish.")
     private OffsetDateTime availableAt;
+
+    @Schema(description = "Whether this item is previewable without enrollment (VIDEO and RESOURCE only)")
+    private Boolean previewEnabled;
 }

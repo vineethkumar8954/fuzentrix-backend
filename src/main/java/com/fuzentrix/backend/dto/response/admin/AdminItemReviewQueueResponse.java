@@ -22,4 +22,5 @@ public class AdminItemReviewQueueResponse {
     private final OffsetDateTime updatedAt;
     private final String contentReleaseTrack;
     private final OffsetDateTime availableAt;
+    private final Boolean previewEnabled;
 }

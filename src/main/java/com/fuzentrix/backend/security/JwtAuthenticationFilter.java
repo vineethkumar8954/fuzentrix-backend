@@ -77,12 +77,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         String userId = jwtService.extractClaim(jwt, claims -> claims.get("userId", String.class));
                         String sessionId = jwtService.extractSessionId(jwt);
                         
-                        if (userId != null && sessionId != null) {
-                            String activeSessionId = redisSessionService.getActiveSession(userId);
-                            if (activeSessionId == null || !activeSessionId.equals(sessionId)) {
-                                writeSessionReplacedError(response);
-                                return;
-                            }
+                        if (userId == null || sessionId == null
+                                || !redisSessionService.isSessionActive(userId, sessionId)) {
+                            writeSessionReplacedError(response);
+                            return;
                         }
                     }
 

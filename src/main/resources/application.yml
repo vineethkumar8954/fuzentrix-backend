@@ -84,7 +84,7 @@ cloudflare:
 app:
   jwt:
     secret: ${JWT_SECRET:bG9jYWwtZGV2LWp3dC1zZWNyZXQtbm90LWZvci1wcm9kdWN0aW9uLTAxMjM0NTY3ODkwMTIzNDU2Nzg5}
-    expiration: 3600000
+    expiration: ${JWT_EXPIRATION_MS:3600000}
     refresh-token:
       expiration: 604800000
   security:
@@ -95,6 +95,7 @@ app:
       allowed-origins: http://localhost:3000
       allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
   session:
+    renewal-threshold-ms: ${APP_SESSION_RENEWAL_THRESHOLD_MS:900000}
     cleanup:
       # Set to 'true' (or env var APP_SESSION_CLEANUP_ENABLED=true) to enable the weekly scheduled purge.
       scheduled:

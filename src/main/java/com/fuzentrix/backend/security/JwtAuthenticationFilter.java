@@ -7,6 +7,9 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -16,6 +19,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import com.fuzentrix.backend.service.RedisSessionService;
 
@@ -29,6 +34,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String ACCESS_TOKEN_COOKIE_NAME = "access_token";
     public static final String USER_VIEW_COOKIE_NAME = "super_admin_view_token";
+
+    @Value("${app.jwt.expiration}")
+    private long jwtExpiration;
+
+    @Value("${app.security.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.session.renewal-threshold-ms:900000}")
+    private long renewalThresholdMs;
 
     @Override
     protected void doFilterInternal(
@@ -83,6 +97,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             new WebAuthenticationDetailsSource().buildDetails(request)
                     );
                     SecurityContextHolder.getContext().setAuthentication(authToken);
+                    maybeRenewAccessToken(jwt, actorDetails, response);
                 }
             }
         } catch (JwtException e) {
@@ -91,6 +106,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void maybeRenewAccessToken(String jwt, UserDetails userDetails, HttpServletResponse response) {
+        try {
+            long msUntilExpiry = jwtService.extractExpiration(jwt).getTime() - System.currentTimeMillis();
+            if (renewalThresholdMs <= 0 || msUntilExpiry <= 0 || msUntilExpiry >= renewalThresholdMs) {
+                return;
+            }
+
+            Map<String, Object> claims = new HashMap<>();
+            String sessionId = jwtService.extractSessionId(jwt);
+            if (sessionId != null) {
+                claims.put("sessionId", sessionId);
+            }
+
+            String renewedToken = jwtService.generateToken(claims, userDetails);
+            ResponseCookie renewedCookie = ResponseCookie.from(ACCESS_TOKEN_COOKIE_NAME, renewedToken)
+                    .httpOnly(true)
+                    .secure(cookieSecure)
+                    .path("/")
+                    .maxAge(jwtExpiration / 1000)
+                    .sameSite("Lax")
+                    .build();
+
+            response.addHeader(HttpHeaders.SET_COOKIE, renewedCookie.toString());
+        } catch (Exception e) {
+            logger.warn("[JwtAuthFilter] Proactive access token renewal skipped: " + e.getMessage());
+        }
     }
 
     private UserDetails resolveEffectiveUserDetails(HttpServletRequest request, CustomUserDetails actorDetails) {

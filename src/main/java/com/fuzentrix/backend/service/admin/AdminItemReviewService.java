@@ -189,14 +189,17 @@ public class AdminItemReviewService {
             throw new BadRequestException("Item must be PUBLISHED to update its schedule (current status: " + item.getStatus() + ")");
         }
 
-        if (req.getAvailableAt() != null && !req.getAvailableAt().isAfter(OffsetDateTime.now())) {
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime availableAt = req.getAvailableAt() != null ? req.getAvailableAt() : now;
+
+        if (req.getAvailableAt() != null && !req.getAvailableAt().isAfter(now)) {
             throw new BadRequestException("availableAt must be a future date");
         }
 
-        item.setAvailableAt(req.getAvailableAt());
+        item.setAvailableAt(availableAt);
         sectionItemRepository.save(item);
 
-        String detail = req.getAvailableAt() != null ? req.getAvailableAt().toString() : "immediate";
+        String detail = availableAt.toString();
         auditLogService.log(actorId, "ITEM_SCHEDULE_UPDATED", "ITEM", itemId.toString(),
                 Map.of("availableAt", detail), null);
     }

@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -45,10 +46,11 @@ public class AdminProgressController {
             @PathVariable UUID enrollmentId,
             @RequestBody @Valid ApiRequest<AdminProgressResetRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
-        progressService.resetProgress(enrollmentId, request.getInputData(), currentUser.getId(), ip);
+        progressService.resetProgress(enrollmentId, request.getInputData(), principalHelper.getActorId(authentication), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Progress reset").build());
     }
@@ -59,11 +61,12 @@ public class AdminProgressController {
             @PathVariable Long itemId,
             @RequestBody @Valid ApiRequest<AdminCompleteItemRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         progressService.overrideItemCompletion(
-                enrollmentId, itemId, request.getInputData(), currentUser.getId(), ip);
+                enrollmentId, itemId, request.getInputData(), principalHelper.getActorId(authentication), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Item marked complete").build());
     }

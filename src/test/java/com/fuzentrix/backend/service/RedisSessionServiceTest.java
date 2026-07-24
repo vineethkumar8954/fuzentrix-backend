@@ -45,6 +45,7 @@ class RedisSessionServiceTest {
         UserSession session = UserSession.builder()
                 .id(sessionId)
                 .expiresAt(OffsetDateTime.now().plusMinutes(5))
+                .lastActivityAt(OffsetDateTime.now())
                 .isRevoked(false)
                 .build();
 

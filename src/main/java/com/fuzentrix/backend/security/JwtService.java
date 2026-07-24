@@ -53,6 +53,10 @@ public class JwtService {
         return buildToken(extraClaims, userDetails, refreshExpiration);
     }
 
+    public String generateImpersonationToken(Map<String, Object> extraClaims, UserDetails userDetails, long expiration) {
+        return buildToken(extraClaims, userDetails, expiration);
+    }
+
     public String extractSessionId(String token) {
         return extractClaim(token, claims -> claims.get("sessionId", String.class));
     }
@@ -84,7 +88,7 @@ public class JwtService {
         return extractExpiration(token).before(new Date());
     }
 
-    private Date extractExpiration(String token) {
+    public Date extractExpiration(String token) {
         return extractClaim(token, Claims::getExpiration);
     }
 

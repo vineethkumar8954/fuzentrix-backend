@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -88,11 +89,12 @@ public class AdminEnrollmentController {
     public ResponseEntity<ApiResult<AdminEnrollUsersResponse>> enrollUsers(
             @RequestBody @Valid ApiRequest<AdminEnrollUsersRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         return ResponseEntity.ok(ApiResult.ok(
-                enrollmentService.enrollUsers(request.getInputData(), currentUser.getId(), ip)));
+                enrollmentService.enrollUsers(request.getInputData(), principalHelper.getActorId(authentication), ip)));
     }
 
     @PatchMapping("/{enrollmentId}/status")
@@ -100,11 +102,12 @@ public class AdminEnrollmentController {
             @PathVariable UUID enrollmentId,
             @RequestBody @Valid ApiRequest<AdminEnrollmentStatusRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         return ResponseEntity.ok(ApiResult.ok(
                 enrollmentService.updateEnrollmentStatus(
-                        enrollmentId, request.getInputData(), currentUser.getId(), ip)));
+                        enrollmentId, request.getInputData(), principalHelper.getActorId(authentication), ip)));
     }
 }

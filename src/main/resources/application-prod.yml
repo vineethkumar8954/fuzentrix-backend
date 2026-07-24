@@ -8,6 +8,7 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 20
+      
 
 app:
   jwt:

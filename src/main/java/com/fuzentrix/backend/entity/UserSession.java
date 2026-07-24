@@ -57,6 +57,9 @@ public class UserSession implements Persistable<UUID> {
     @Column(name = "expires_at", nullable = false)
     private OffsetDateTime expiresAt;
 
+    @Column(name = "last_activity_at", nullable = false)
+    private OffsetDateTime lastActivityAt;
+
     @Builder.Default
     @Column(name = "is_revoked")
     private Boolean isRevoked = false;

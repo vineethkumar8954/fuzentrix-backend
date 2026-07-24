@@ -7,6 +7,7 @@ import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ResourceNotFoundException;
 import com.fuzentrix.backend.exception.ServiceUnavailableException;
+import com.fuzentrix.backend.exception.TooManyRequestsException;
 import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.service.mail.MailDeliveryException;
@@ -38,6 +39,9 @@ public class AdminLoginTwoFactorService {
     private static final String CHALLENGE_KEY_PREFIX = "lms:login-2fa:challenge:";
     private static final String ATTEMPTS_KEY_PREFIX = "lms:login-2fa:attempts:";
     private static final String COOLDOWN_KEY_PREFIX = "lms:login-2fa:cooldown:";
+    private static final String ACTIVE_CHALLENGE_KEY_PREFIX = "lms:login-2fa:active:";
+    private static final String USER_RATE_LIMIT_KEY_PREFIX = "lms:login-2fa:ratelimit:user:";
+    private static final String IP_RATE_LIMIT_KEY_PREFIX = "lms:login-2fa:ratelimit:ip:";
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
 
     private final StringRedisTemplate stringRedisTemplate;
@@ -56,12 +60,21 @@ public class AdminLoginTwoFactorService {
     @Value("${app.admin-login-2fa.max-attempts:5}")
     private int maxAttempts;
 
+    @Value("${app.admin-login-2fa.rate-limit.user-max-per-window:5}")
+    private int userMaxPerWindow;
+
+    @Value("${app.admin-login-2fa.rate-limit.ip-max-per-window:20}")
+    private int ipMaxPerWindow;
+
+    @Value("${app.admin-login-2fa.rate-limit.window-seconds:900}")
+    private long rateLimitWindowSeconds;
+
     public boolean requiresTwoFactor(User user) {
         return user.getRoles().stream()
                 .anyMatch(role -> "ADMIN".equals(role.getName()) || "SUPER_ADMIN".equals(role.getName()));
     }
 
-    public LoginResponse requestLoginOtp(User user) {
+    public LoginResponse requestLoginOtp(User user, String clientIpAddress) {
         String challengeToken = UUID.randomUUID().toString();
         String otp = generateOtp();
         OffsetDateTime now = OffsetDateTime.now();
@@ -77,6 +90,8 @@ public class AdminLoginTwoFactorService {
         );
 
         try {
+            enforceOtpRequestLimits(user.getId(), normalizeIpAddress(clientIpAddress));
+            invalidateActiveChallenge(user.getId());
             saveChallenge(challengeToken, challengeState);
             clearAttempts(challengeToken);
             setCooldown(challengeToken, Duration.ofSeconds(resendCooldownSeconds));
@@ -122,15 +137,17 @@ public class AdminLoginTwoFactorService {
             );
 
             saveChallenge(challengeToken, updatedState);
-            clearAttempts(challengeToken);
             setCooldown(challengeToken, Duration.ofSeconds(resendCooldownSeconds));
 
             try {
                 otpMailService.sendAdminLoginOtpEmail(currentState.email(), otp, otpExpirySeconds);
             } catch (MailDeliveryException ex) {
+                saveChallenge(challengeToken, currentState);
+                clearCooldown(challengeToken);
                 throw new ServiceUnavailableException("Unable to resend login OTP right now. Please try again later.", ex);
             }
 
+            clearAttempts(challengeToken);
             log.info("Admin login OTP resent for {}", LogMaskingUtil.maskEmail(currentState.email()));
             return buildResponse(challengeToken, currentState.email());
         } catch (DataAccessException ex) {
@@ -212,6 +229,11 @@ public class AdminLoginTwoFactorService {
         );
         stringRedisTemplate.opsForHash().putAll(key, values);
         stringRedisTemplate.expire(key, Duration.ofSeconds(otpExpirySeconds));
+        stringRedisTemplate.opsForValue().set(
+                ACTIVE_CHALLENGE_KEY_PREFIX + challengeState.userId(),
+                challengeToken,
+                Duration.ofSeconds(otpExpirySeconds)
+        );
     }
 
     private java.util.Optional<LoginChallengeState> findChallenge(String challengeToken) {
@@ -219,7 +241,7 @@ public class AdminLoginTwoFactorService {
         if (entries == null || entries.isEmpty()) {
             return java.util.Optional.empty();
         }
-        return java.util.Optional.of(new LoginChallengeState(
+        LoginChallengeState state = new LoginChallengeState(
                 stringValue(entries.get("userId")),
                 stringValue(entries.get("email")),
                 stringValue(entries.get("otpHash")),
@@ -227,13 +249,37 @@ public class AdminLoginTwoFactorService {
                 OffsetDateTime.parse(stringValue(entries.get("createdAt"))),
                 OffsetDateTime.parse(stringValue(entries.get("expiresAt"))),
                 OffsetDateTime.parse(stringValue(entries.get("lastSentAt")))
-        ));
+        );
+        String activeChallenge = stringRedisTemplate.opsForValue()
+                .get(ACTIVE_CHALLENGE_KEY_PREFIX + state.userId());
+        if (!challengeToken.equals(activeChallenge)) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(state);
     }
 
     private void clearChallengeState(String challengeToken) {
+        Object userId = stringRedisTemplate.opsForHash()
+                .get(CHALLENGE_KEY_PREFIX + challengeToken, "userId");
         stringRedisTemplate.delete(CHALLENGE_KEY_PREFIX + challengeToken);
         stringRedisTemplate.delete(ATTEMPTS_KEY_PREFIX + challengeToken);
         stringRedisTemplate.delete(COOLDOWN_KEY_PREFIX + challengeToken);
+        if (userId != null) {
+            String activeKey = ACTIVE_CHALLENGE_KEY_PREFIX + userId;
+            String activeChallenge = stringRedisTemplate.opsForValue().get(activeKey);
+            if (challengeToken.equals(activeChallenge)) {
+                stringRedisTemplate.delete(activeKey);
+            }
+        }
+    }
+
+    private void invalidateActiveChallenge(UUID userId) {
+        String activeKey = ACTIVE_CHALLENGE_KEY_PREFIX + userId;
+        String activeChallenge = stringRedisTemplate.opsForValue().get(activeKey);
+        if (activeChallenge != null) {
+            clearChallengeState(activeChallenge);
+        }
+        stringRedisTemplate.delete(activeKey);
     }
 
     private void clearAttempts(String challengeToken) {
@@ -257,6 +303,10 @@ public class AdminLoginTwoFactorService {
 
     private void setCooldown(String challengeToken, Duration ttl) {
         stringRedisTemplate.opsForValue().set(COOLDOWN_KEY_PREFIX + challengeToken, "1", ttl);
+    }
+
+    private void clearCooldown(String challengeToken) {
+        stringRedisTemplate.delete(COOLDOWN_KEY_PREFIX + challengeToken);
     }
 
     private long getCooldownSeconds(String challengeToken) {
@@ -284,6 +334,35 @@ public class AdminLoginTwoFactorService {
 
     private String stringValue(Object value) {
         return value == null ? null : String.valueOf(value);
+    }
+
+    private void enforceOtpRequestLimits(UUID userId, String ipAddress) {
+        Duration window = Duration.ofSeconds(rateLimitWindowSeconds);
+        long userCount = incrementRateLimit(USER_RATE_LIMIT_KEY_PREFIX + userId, window);
+        if (userCount > userMaxPerWindow) {
+            throw new TooManyRequestsException(
+                    "Too many login verification requests for this account. Please try again later."
+            );
+        }
+
+        long ipCount = incrementRateLimit(IP_RATE_LIMIT_KEY_PREFIX + ipAddress, window);
+        if (ipCount > ipMaxPerWindow) {
+            throw new TooManyRequestsException(
+                    "Too many login verification requests from this network. Please try again later."
+            );
+        }
+    }
+
+    private long incrementRateLimit(String key, Duration ttl) {
+        Long updated = stringRedisTemplate.opsForValue().increment(key);
+        if (updated != null && updated == 1L) {
+            stringRedisTemplate.expire(key, ttl);
+        }
+        return updated == null ? 0L : updated;
+    }
+
+    private String normalizeIpAddress(String ipAddress) {
+        return ipAddress == null || ipAddress.isBlank() ? "unknown" : ipAddress.trim();
     }
 
     private record LoginChallengeState(

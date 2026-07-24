@@ -27,6 +27,7 @@ public class AdminUserViewSessionService {
 
     private final UserRepository userRepository;
     private final JwtService jwtService;
+    private final AdminAuditLogService auditLogService;
 
     @Value("${app.super-admin-access.expiration-ms:1800000}")
     private long expirationMs;
@@ -72,6 +73,19 @@ public class AdminUserViewSessionService {
         claims.put("startedAt", startedAt);
 
         String token = jwtService.generateImpersonationToken(claims, actorDetails, expirationMs);
+        auditLogService.log(
+                actorDetails.getActorId(),
+                "USER_VIEW_STARTED",
+                "USER",
+                targetUser.getId().toString(),
+                Map.of(
+                        "purpose", purpose.trim(),
+                        "targetRole", targetRole,
+                        "startedAt", startedAt
+                ),
+                ipAddress
+        );
+
         ResponseCookie cookie = ResponseCookie.from(USER_VIEW_COOKIE_NAME, token)
                 .httpOnly(true)
                 .secure(cookieSecure)
@@ -96,6 +110,28 @@ public class AdminUserViewSessionService {
             String ipAddress,
             HttpServletResponse response
     ) {
+        if (actorDetails != null && actorDetails.isImpersonating()) {
+            Map<String, Object> metadata = new HashMap<>();
+            if (actorDetails.getImpersonationPurpose() != null) {
+                metadata.put("purpose", actorDetails.getImpersonationPurpose());
+            }
+            if (actorDetails.getImpersonationTargetRole() != null) {
+                metadata.put("targetRole", actorDetails.getImpersonationTargetRole());
+            }
+            if (actorDetails.getImpersonationStartedAt() != null) {
+                metadata.put("startedAt", actorDetails.getImpersonationStartedAt());
+            }
+
+            auditLogService.log(
+                    actorDetails.getActorId(),
+                    "USER_VIEW_ENDED",
+                    "USER",
+                    actorDetails.getId().toString(),
+                    metadata,
+                    ipAddress
+            );
+        }
+
         ResponseCookie cookie = ResponseCookie.from(USER_VIEW_COOKIE_NAME, "")
                 .httpOnly(true)
                 .secure(cookieSecure)

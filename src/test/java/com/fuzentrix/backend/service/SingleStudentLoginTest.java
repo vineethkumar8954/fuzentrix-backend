@@ -130,4 +130,5 @@ class SingleStudentLoginTest {
         verify(filterChain, never()).doFilter(request, response);
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
+
 }

@@ -16,6 +16,7 @@ import com.fuzentrix.backend.repository.CourseSectionRepository;
 import com.fuzentrix.backend.repository.CourseRepository;
 import com.fuzentrix.backend.repository.UserRepository;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
+import com.fuzentrix.backend.service.admin.AdminAuditLogService;
 import com.fuzentrix.backend.util.S3KeyGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -37,6 +39,7 @@ public class InstructorCourseService {
     private final CourseSectionRepository sectionRepository;
     private final CourseAuthorizationHelper authHelper;
     private final S3KeyGenerator s3KeyGenerator;
+    private final AdminAuditLogService auditLogService;
 
     @Transactional
     public CourseResponse createCourse(CreateCourseRequest req, UUID userId) {
@@ -138,6 +141,15 @@ public class InstructorCourseService {
             throw new BadRequestException("Course deletion is already pending review.");
         }
 
+        boolean hasInReviewItems = course.getSections().stream()
+                .flatMap(s -> s.getItems().stream())
+                .anyMatch(i -> i.getStatus() == PublishStatus.IN_REVIEW);
+
+        if (hasInReviewItems) {
+            throw new BadRequestException(
+                    "This course has items currently under admin review. Withdraw those items from review first, then retry deleting the course.");
+        }
+
         boolean hasPublishedItems = course.getSections().stream()
                 .flatMap(s -> s.getItems().stream())
                 .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
@@ -156,7 +168,7 @@ public class InstructorCourseService {
 
     @Transactional
     public CourseResponse updateCourseStatus(UUID courseId, String action, UUID userId) {
-        log.debug("updateCourseStatus courseId={} action={} userId={}", courseId, action, userId);
+        log.info("updateCourseStatus courseId={} action={} userId={}", courseId, action, userId);
         Course course = authHelper.loadAndAuthorize(courseId, userId);
         String upperAction = action.toUpperCase();
 
@@ -164,26 +176,31 @@ public class InstructorCourseService {
             if (course.getStatus() != PublishStatus.DRAFT && course.getStatus() != PublishStatus.NEEDS_REVISION) {
                 throw new BadRequestException("Only courses in DRAFT or NEEDS_REVISION can be submitted for publish review");
             }
-            
+
             boolean hasPublishedItem = course.getSections().stream()
                     .flatMap(s -> s.getItems().stream())
                     .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
-                    
+
             if (!hasPublishedItem) {
                 throw new BadRequestException("Course must have at least one published item to be submitted for review");
             }
             course.setStatus(PublishStatus.IN_REVIEW);
+            course.setUpdatedBy(userId);
+            courseRepository.save(course);
+            auditLogService.log(userId, "COURSE_SUBMITTED_FOR_REVIEW", "COURSE", courseId.toString(), Map.of(), null);
         } else if (upperAction.equals("WITHDRAW")) {
             if (course.getStatus() != PublishStatus.IN_REVIEW) {
                 throw new BadRequestException("Only courses IN_REVIEW can be withdrawn");
             }
             course.setStatus(PublishStatus.DRAFT);
+            course.setUpdatedBy(userId);
+            courseRepository.save(course);
+            auditLogService.log(userId, "COURSE_REVIEW_WITHDRAWN", "COURSE", courseId.toString(), Map.of(), null);
         } else {
             throw new BadRequestException("Unknown action: " + action);
         }
-        
-        course.setUpdatedBy(userId);
-        return toCourseResponse(courseRepository.save(course));
+
+        return toCourseResponse(course);
     }
 
     private CourseResponse toCourseResponse(Course course) {

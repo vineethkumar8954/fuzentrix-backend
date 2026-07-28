@@ -160,11 +160,18 @@ public class AdminCourseService {
             
             // Populate availableAt for DIRECT track items published without pre-scheduled date
             List<SectionItem> publishedItems = sectionItemRepository.findAllByCourseIdAndNotDeleted(courseId);
+            OffsetDateTime publishedAt = OffsetDateTime.now();
+            List<SectionItem> toBackfill = new ArrayList<>();
             for (SectionItem item : publishedItems) {
-                if (item.getStatus() == PublishStatus.PUBLISHED && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT && item.getAvailableAt() == null) {
-                    item.setAvailableAt(java.time.OffsetDateTime.now());
-                    sectionItemRepository.save(item);
+                if (item.getStatus() == PublishStatus.PUBLISHED
+                        && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT
+                        && item.getAvailableAt() == null) {
+                    item.setAvailableAt(publishedAt);
+                    toBackfill.add(item);
                 }
+            }
+            if (!toBackfill.isEmpty()) {
+                sectionItemRepository.saveAll(toBackfill);
             }
             
             auditLogService.log(actorId, "COURSE_PUBLISHED", "COURSE", courseId.toString(), Map.of(), ipAddress);

@@ -9,3 +9,16 @@ UPDATE item_revisions SET status = 'DRAFT' WHERE status = 'PENDING_CREATE';
 -- Update sections and items to remove PENDING_CREATE
 UPDATE course_sections SET status = 'DRAFT' WHERE status = 'PENDING_CREATE';
 UPDATE section_items SET status = 'DRAFT' WHERE status = 'PENDING_CREATE';
+
+-- Code playgrounds
+CREATE TABLE code_playgrounds (
+    id          BIGSERIAL    PRIMARY KEY,
+    user_id     UUID         NOT NULL,
+    name        VARCHAR(255) NOT NULL,
+    language_id BIGINT       NOT NULL REFERENCES coding_languages(id) ON DELETE RESTRICT,
+    code        TEXT         NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_code_playgrounds_user_id ON code_playgrounds(user_id);

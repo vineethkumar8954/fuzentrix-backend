@@ -67,6 +67,9 @@ class InstructorItemServiceTest {
     @Mock
     private CourseContentGuard contentGuard;
 
+    @Mock
+    private com.fuzentrix.backend.repository.UserRepository userRepository;
+
     @Test
     void updateItemAllowsPublishedVideoPreviewToggleWithoutMutabilityGuard() {
         UUID courseId = UUID.randomUUID();
@@ -153,7 +156,8 @@ class InstructorItemServiceTest {
                 progressRepository,
                 authHelper,
                 resourceValidator,
-                contentGuard);
+                contentGuard,
+                userRepository);
     }
 
     private SectionItem item(Long id, ItemType itemType, PublishStatus status, boolean previewEnabled) {

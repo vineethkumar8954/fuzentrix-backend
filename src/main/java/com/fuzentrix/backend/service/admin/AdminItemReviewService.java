@@ -121,9 +121,11 @@ public class AdminItemReviewService {
                 PublishStatus previousStatus = item.getStatus();
                 if (track == ContentReleaseTrack.DIRECT || track == ContentReleaseTrack.ANNOUNCED) {
                     item.setStatus(PublishStatus.PUBLISHED);
+                    if (track == ContentReleaseTrack.DIRECT && item.getAvailableAt() == null) {
+                        item.setAvailableAt(OffsetDateTime.now());
+                    }
                     publishSection(item);
                 } else if (track == ContentReleaseTrack.PENDING_ANNOUNCEMENT) {
-                    // Fast-track: only if content is complete, publish both at once; otherwise error
                     if (!isContentComplete(item)) {
                         throw new BadRequestException(
                                 "Content is not attached. Use APPROVE_ANNOUNCEMENT to approve only the announcement.");

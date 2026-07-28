@@ -11,6 +11,8 @@ import com.fuzentrix.backend.entity.CourseSection;
 import com.fuzentrix.backend.entity.ReviewLog;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
+import com.fuzentrix.backend.entity.SectionItem;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
@@ -91,6 +93,7 @@ public class AdminCourseService {
                     .authorId(c.getAuthor().getId())
                     .authorEmail(c.getAuthor().getEmail())
                     .authorFullName(profile != null ? profile.getFullName() : null)
+                    .thumbnailImgKey(c.getThumbnailImgKey())
                     .build();
         });
     }
@@ -154,6 +157,16 @@ public class AdminCourseService {
             }
             course.setStatus(PublishStatus.PUBLISHED);
             courseRepository.save(course);
+            
+            // Populate availableAt for DIRECT track items published without pre-scheduled date
+            List<SectionItem> publishedItems = sectionItemRepository.findAllByCourseIdAndNotDeleted(courseId);
+            for (SectionItem item : publishedItems) {
+                if (item.getStatus() == PublishStatus.PUBLISHED && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT && item.getAvailableAt() == null) {
+                    item.setAvailableAt(java.time.OffsetDateTime.now());
+                    sectionItemRepository.save(item);
+                }
+            }
+            
             auditLogService.log(actorId, "COURSE_PUBLISHED", "COURSE", courseId.toString(), Map.of(), ipAddress);
 
         } else if (action.equals("UNPUBLISH")) {
@@ -268,7 +281,7 @@ public class AdminCourseService {
                                         .status(si.getStatus().name())
                                         .sortOrder(si.getSortOrder())
                                         .contentReleaseTrack(si.getContentReleaseTrack().name())
-                                        .availableAt(si.getAvailableAt())
+                                        .availableAt(si.getAvailableAt() != null ? si.getAvailableAt() : (si.getStatus() == PublishStatus.PUBLISHED && si.getContentReleaseTrack() == ContentReleaseTrack.DIRECT ? si.getUpdatedAt() : null))
                                         .build(),
                                         Collectors.toList())));
 

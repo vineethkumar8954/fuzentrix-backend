@@ -93,10 +93,10 @@ public class InstructorQuizService {
         questionRepository.save(question);
 
         optionRepository.deleteByQuestionId(questionId);
-        saveOptions(question, req.getOptions(), courseId);
+        List<QuestionOption> savedOptions = saveOptions(question, req.getOptions(), courseId);
+        question.setOptions(savedOptions);
 
-        return toQuizQuestionResponse(questionRepository.findById(questionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Question not found")));
+        return toQuizQuestionResponse(question, savedOptions);
     }
 
     @Transactional
@@ -207,6 +207,7 @@ public class InstructorQuizService {
 
     private QuizQuestionResponse toQuizQuestionResponse(QuizQuestion question, List<QuestionOption> options) {
         List<QuestionOptionResponse> optionResponses = options.stream()
+                .sorted(Comparator.comparing(QuestionOption::getId))
                 .map(o -> QuestionOptionResponse.builder()
                         .id(o.getId())
                         .optionText(o.getOptionText())
@@ -228,6 +229,7 @@ public class InstructorQuizService {
 
     private QuizQuestionResponse toQuizQuestionResponse(QuizQuestion question) {
         List<QuestionOptionResponse> optionResponses = question.getOptions().stream()
+                .sorted(Comparator.comparing(QuestionOption::getId))
                 .map(o -> QuestionOptionResponse.builder()
                         .id(o.getId())
                         .optionText(o.getOptionText())

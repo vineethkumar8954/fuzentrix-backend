@@ -20,14 +20,15 @@ public class CourseAuthorizationHelper {
         Course course = courseRepository.findByIdAndIsDeletedFalse(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
 
-        if (!canReviewAnyCourse(currentUserId) && !course.getAuthor().getId().equals(currentUserId)) {
+        if (!canManageOrReviewAnyCourse(currentUserId) && !course.getAuthor().getId().equals(currentUserId)) {
             throw new AccessDeniedException("Not authorized for this course");
         }
 
         return course;
     }
 
-    private boolean canReviewAnyCourse(UUID userId) {
-        return permissionResolver.hasPermission(userId, "COURSE_REVIEW");
+    private boolean canManageOrReviewAnyCourse(UUID userId) {
+        return permissionResolver.hasPermission(userId, "COURSE_MANAGE")
+                || permissionResolver.hasPermission(userId, "COURSE_REVIEW");
     }
 }

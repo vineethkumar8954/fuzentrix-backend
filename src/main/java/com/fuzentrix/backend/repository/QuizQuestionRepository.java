@@ -16,7 +16,7 @@ public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, Long
     List<QuizQuestion> findByQuizIdOrderBySortOrderAsc(Long quizId);
 
     // JOIN FETCH prevents N+1 when options are accessed on each question (e.g. reorderQuestions response mapping)
-    @Query("SELECT q FROM QuizQuestion q LEFT JOIN FETCH q.options WHERE q.quiz.id = :quizId ORDER BY q.sortOrder")
+    @Query("SELECT q FROM QuizQuestion q LEFT JOIN FETCH q.options o WHERE q.quiz.id = :quizId ORDER BY q.sortOrder ASC, o.id ASC")
     List<QuizQuestion> findByQuizIdWithOptions(@Param("quizId") Long quizId);
 
     @Query("SELECT COALESCE(MAX(qq.sortOrder), 0) FROM QuizQuestion qq WHERE qq.quiz.id = :quizId")

@@ -169,6 +169,22 @@ public class StudentCourseService {
         int total = itemRepository.countTotalCompletableItems(
                 course.getId(), PublishStatus.PUBLISHED, ItemType.CODING_TASK, ANNOUNCED_TRACKS);
         int percentage = progressRecalcService.computePercentage(enrollment.getCompletedItemsCount(), total);
+
+        EnrollmentStatus status = enrollment.getStatus();
+        if (percentage < 100 && status == EnrollmentStatus.COMPLETED) {
+            status = EnrollmentStatus.ACTIVE;
+            enrollment.setStatus(EnrollmentStatus.ACTIVE);
+            enrollment.setCompletedAt(null);
+            enrollmentRepository.save(enrollment);
+        } else if (percentage >= 100 && total > 0 && status != EnrollmentStatus.COMPLETED) {
+            status = EnrollmentStatus.COMPLETED;
+            enrollment.setStatus(EnrollmentStatus.COMPLETED);
+            if (enrollment.getCompletedAt() == null) {
+                enrollment.setCompletedAt(java.time.OffsetDateTime.now());
+            }
+            enrollmentRepository.save(enrollment);
+        }
+
         String thumbnailUrl = course.getThumbnailImgKey() != null
                 ? storageService.getPresignedUrl(course.getThumbnailImgKey())
                 : null;
@@ -179,7 +195,7 @@ public class StudentCourseService {
                 .title(course.getTitle())
                 .description(course.getDescription())
                 .thumbnailUrl(thumbnailUrl)
-                .enrollmentStatus(enrollment.getStatus())
+                .enrollmentStatus(status)
                 .completionPercentage(percentage)
                 .completedItemsCount(enrollment.getCompletedItemsCount())
                 .totalItemsCount(total)

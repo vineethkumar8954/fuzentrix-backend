@@ -19,4 +19,5 @@ public class AdminCourseSummaryResponse {
     private final UUID authorId;
     private final String authorEmail;
     private final String authorFullName;
+    private final String thumbnailImgKey;
 }

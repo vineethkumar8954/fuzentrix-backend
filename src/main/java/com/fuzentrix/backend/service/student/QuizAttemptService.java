@@ -343,6 +343,7 @@ public class QuizAttemptService {
                 : null;
 
         List<OptionForAttempt> options = question.getOptions().stream()
+                .sorted(Comparator.comparing(QuestionOption::getId))
                 .map(opt -> {
                     String optImageUrl = opt.getAttachedImageS3Key() != null
                             ? cdnBaseUrl + "/" + opt.getAttachedImageS3Key()

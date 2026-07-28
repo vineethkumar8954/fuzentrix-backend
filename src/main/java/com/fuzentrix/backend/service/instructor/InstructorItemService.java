@@ -41,6 +41,7 @@ public class InstructorItemService {
     private final CourseAuthorizationHelper authHelper;
     private final ResourceOwnershipValidator resourceValidator;
     private final CourseContentGuard contentGuard;
+    private final UserRepository userRepository;
 
     @Transactional
     public SectionItemResponse createItem(UUID courseId, Long sectionId, CreateItemRequest req, UUID userId) {
@@ -89,8 +90,9 @@ public class InstructorItemService {
     public List<SectionItemResponse> listItems(UUID courseId, Long sectionId, UUID userId) {
         authHelper.loadAndAuthorize(courseId, userId);
         resourceValidator.validateSection(sectionId, courseId);
-        return itemRepository.findBySectionIdAndIsDeletedFalseOrderBySortOrderAsc(sectionId)
-                .stream().map(this::toSectionItemResponse).toList();
+        List<SectionItem> items = itemRepository.findBySectionIdAndIsDeletedFalseOrderBySortOrderAsc(sectionId);
+        Map<UUID, User> userMap = fetchUsersMap(items);
+        return items.stream().map(item -> toSectionItemResponse(item, userMap)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -284,7 +286,9 @@ public class InstructorItemService {
             reordered.add(sectionItem);
         }
 
-        return itemRepository.saveAll(reordered).stream().map(this::toSectionItemResponse).toList();
+        List<SectionItem> savedItems = itemRepository.saveAll(reordered);
+        Map<UUID, User> userMap = fetchUsersMap(savedItems);
+        return savedItems.stream().map(item -> toSectionItemResponse(item, userMap)).toList();
     }
 
     // -------------------------------------------------------------------------
@@ -433,6 +437,10 @@ public class InstructorItemService {
     // -------------------------------------------------------------------------
 
     private ItemDetailResponse toItemDetailResponse(SectionItem item) {
+        Map<UUID, User> userMap = fetchUsersMap(List.of(item));
+        User creator = item.getCreatedBy() != null ? userMap.get(item.getCreatedBy()) : null;
+        User editor = item.getUpdatedBy() != null ? userMap.get(item.getUpdatedBy()) : null;
+
         Map<String, Object> content = new LinkedHashMap<>();
         switch (item.getItemType()) {
             case VIDEO -> videoContentRepository.findByItemId(item.getId()).ifPresent(v -> {
@@ -465,7 +473,16 @@ public class InstructorItemService {
                 .sortOrder(item.getSortOrder())
                 .status(item.getStatus().name())
                 .contentReleaseTrack(item.getContentReleaseTrack().name())
-                .availableAt(item.getAvailableAt())
+                .availableAt(item.getAvailableAt() != null ? item.getAvailableAt() : (item.getStatus() == PublishStatus.PUBLISHED && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT ? item.getUpdatedAt() : null))
+                .previewEnabled(item.getPreviewEnabled())
+                .createdById(item.getCreatedBy())
+                .createdByName(getUserFullName(creator))
+                .createdByEmail(getUserEmail(creator))
+                .createdAt(item.getCreatedAt())
+                .updatedById(item.getUpdatedBy())
+                .updatedByName(getUserFullName(editor))
+                .updatedByEmail(getUserEmail(editor))
+                .updatedAt(item.getUpdatedAt())
                 .content(content)
                 .build();
 
@@ -478,6 +495,13 @@ public class InstructorItemService {
     }
 
     private SectionItemResponse toSectionItemResponse(SectionItem item) {
+        return toSectionItemResponse(item, fetchUsersMap(List.of(item)));
+    }
+
+    private SectionItemResponse toSectionItemResponse(SectionItem item, Map<UUID, User> userMap) {
+        User creator = item.getCreatedBy() != null ? userMap.get(item.getCreatedBy()) : null;
+        User editor = item.getUpdatedBy() != null ? userMap.get(item.getUpdatedBy()) : null;
+
         return SectionItemResponse.builder()
                 .id(item.getId())
                 .title(item.getTitle())
@@ -485,9 +509,46 @@ public class InstructorItemService {
                 .sortOrder(item.getSortOrder())
                 .status(item.getStatus().name())
                 .contentReleaseTrack(item.getContentReleaseTrack().name())
-                .availableAt(item.getAvailableAt())
+                .availableAt(item.getAvailableAt() != null ? item.getAvailableAt() : (item.getStatus() == PublishStatus.PUBLISHED && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT ? item.getUpdatedAt() : null))
                 .previewEnabled(item.getPreviewEnabled())
+                .createdById(item.getCreatedBy())
+                .createdByName(getUserFullName(creator))
+                .createdByEmail(getUserEmail(creator))
+                .createdAt(item.getCreatedAt())
+                .updatedById(item.getUpdatedBy())
+                .updatedByName(getUserFullName(editor))
+                .updatedByEmail(getUserEmail(editor))
+                .updatedAt(item.getUpdatedAt())
                 .build();
+    }
+
+    private Map<UUID, User> fetchUsersMap(Collection<SectionItem> items) {
+        Set<UUID> userIds = new HashSet<>();
+        for (SectionItem item : items) {
+            if (item.getCreatedBy() != null) userIds.add(item.getCreatedBy());
+            if (item.getUpdatedBy() != null) userIds.add(item.getUpdatedBy());
+        }
+        if (userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<User> users = userRepository.findAllById(userIds);
+        Map<UUID, User> map = new HashMap<>();
+        for (User user : users) {
+            map.put(user.getId(), user);
+        }
+        return map;
+    }
+
+    private String getUserFullName(User user) {
+        if (user == null) return null;
+        if (user.getUserProfile() != null && user.getUserProfile().getFullName() != null) {
+            return user.getUserProfile().getFullName();
+        }
+        return user.getEmail();
+    }
+
+    private String getUserEmail(User user) {
+        return user != null ? user.getEmail() : null;
     }
 
     private boolean supportsStudentPreview(SectionItem item) {

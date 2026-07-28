@@ -217,6 +217,12 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Start user view session", description = "Creates an impersonation token allowing a SUPER_ADMIN to act as the target user. Cannot impersonate other SUPER_ADMINs. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "View session started — impersonation token set in cookie"),
+        @ApiResponse(responseCode = "403", description = "Cannot impersonate a SUPER_ADMIN"),
+        @ApiResponse(responseCode = "404", description = "Target user not found")
+    })
     @PostMapping("/{userId}/view-as")
     public ResponseEntity<ApiResult<AdminUserViewSessionResponse>> startUserViewSession(
             @PathVariable UUID userId,
@@ -236,6 +242,8 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "End user view session", description = "Terminates the current impersonation session and clears the view-as cookie. Audit-logged.")
+    @ApiResponse(responseCode = "200", description = "View session ended")
     @PostMapping("/view-as/end")
     public ResponseEntity<ApiResult<Void>> endUserViewSession(
             @AuthenticationPrincipal CustomUserDetails currentUser,

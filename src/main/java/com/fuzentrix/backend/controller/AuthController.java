@@ -48,9 +48,9 @@ public class AuthController {
     private final SignupRegistrationService signupRegistrationService;
     private final PasswordResetService passwordResetService;
 
-    @Operation(summary = "Login", description = "Authenticates with email/password. Sets HttpOnly JWT cookies on success.")
+    @Operation(summary = "Login", description = "Authenticates with email/password. Sets HttpOnly JWT cookies on success. Admins with 2FA enabled receive twoFactorRequired=true instead of cookies — complete via /login/verify-otp.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Login successful — JWT cookies set"),
+        @ApiResponse(responseCode = "200", description = "Login successful — JWT cookies set, or twoFactorRequired=true if 2FA is needed"),
         @ApiResponse(responseCode = "400", description = "Validation error"),
         @ApiResponse(responseCode = "401", description = "Invalid credentials")
     })
@@ -64,6 +64,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Verify login OTP", description = "Completes 2FA login by verifying the OTP sent to the admin's email. Sets JWT cookies on success.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "OTP verified — JWT cookies set"),
+        @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/login/verify-otp")
     public ResponseEntity<ApiResult<Void>> verifyLoginOtp(
             @Valid @RequestBody LoginVerifyOtpRequest request,
@@ -74,6 +79,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResult.ok(null));
     }
 
+    @Operation(summary = "Resend login OTP", description = "Resends the 2FA OTP for an in-progress admin login. Subject to rate limiting and cooldown.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "OTP resent — new pendingToken returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid pending token, cooldown active, or max attempts exceeded")
+    })
     @PostMapping("/login/resend-otp")
     public ResponseEntity<ApiResult<LoginResponse>> resendLoginOtp(
             @Valid @RequestBody LoginResendOtpRequest request

@@ -354,6 +354,7 @@ public class StudentController {
     }
 
     @Operation(summary = "Activity heartbeat", description = "No-op endpoint used to keep active student sessions fresh.")
+    @ApiResponse(responseCode = "204", description = "Activity acknowledged")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/activity/heartbeat")
     public ResponseEntity<Void> activityHeartbeat() {

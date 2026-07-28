@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -115,11 +116,12 @@ public class AdminCourseController {
             @PathVariable UUID courseId,
             @RequestBody @Valid ApiRequest<AdminCourseStatusRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         return ResponseEntity.ok(ApiResult.ok(
-                courseService.updateCourseStatus(courseId, request.getInputData(), currentUser.getId(), ip)));
+                courseService.updateCourseStatus(courseId, request.getInputData(), principalHelper.getActorId(authentication), ip)));
     }
 
     @Operation(summary = "Delete course", description = "Soft-deletes a course (sets isDeleted=true) and revokes all active enrollments. Requires COURSE_DELETE authority. Audit-logged.")
@@ -132,10 +134,11 @@ public class AdminCourseController {
     public ResponseEntity<ApiResult<Void>> deleteCourse(
             @PathVariable UUID courseId,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
-        courseService.deleteCourse(courseId, currentUser.getId(), ip);
+        courseService.deleteCourse(courseId, principalHelper.getActorId(authentication), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Course deleted").build());
     }
@@ -151,11 +154,12 @@ public class AdminCourseController {
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> restoreCourse(
             @PathVariable UUID courseId,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
         return ResponseEntity.ok(ApiResult.ok(
-                courseService.restoreCourse(courseId, currentUser.getId(), ip)));
+                courseService.restoreCourse(courseId, principalHelper.getActorId(authentication), ip)));
     }
 
     @Operation(summary = "Update section status", description = "Approves or rejects a section deletion request (PENDING_DELETE → deleted or DRAFT).")
@@ -171,10 +175,11 @@ public class AdminCourseController {
             @PathVariable Long sectionId,
             @RequestBody @Valid ApiRequest<AdminItemStatusRequest> request,
             @AuthenticationPrincipal CustomUserDetails currentUser,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            Authentication authentication) {
 
         String ip = principalHelper.getIpAddress(httpRequest);
-        courseService.updateSectionStatus(courseId, sectionId, request.getInputData(), currentUser.getId(), ip);
+        courseService.updateSectionStatus(courseId, sectionId, request.getInputData(), principalHelper.getActorId(authentication), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Section status updated").build());
     }

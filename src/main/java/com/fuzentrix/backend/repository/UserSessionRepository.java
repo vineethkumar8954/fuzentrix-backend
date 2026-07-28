@@ -2,11 +2,13 @@ package com.fuzentrix.backend.repository;
 
 import com.fuzentrix.backend.entity.UserSession;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +18,15 @@ import java.util.UUID;
 public interface UserSessionRepository extends JpaRepository<UserSession, UUID> {
 
     Optional<UserSession> findByRefreshTokenHash(String refreshTokenHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s FROM UserSession s
+            JOIN FETCH s.user
+            WHERE s.refreshTokenHash = :refreshTokenHash
+            """)
+    Optional<UserSession> findByRefreshTokenHashForUpdate(
+            @Param("refreshTokenHash") String refreshTokenHash);
 
     /**
      * Deletes expired or revoked sessions for a specific user.
@@ -70,6 +81,20 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
             @Param("sessionId") UUID sessionId,
             @Param("userId") UUID userId,
             @Param("now") OffsetDateTime now);
+
+    @Modifying
+    @Query(value = """
+            UPDATE user_sessions
+            SET last_activity_at = GREATEST(last_activity_at, :activityAt)
+            WHERE id = :sessionId
+              AND user_id = :userId
+              AND is_revoked = FALSE
+              AND expires_at > :activityAt
+            """, nativeQuery = true)
+    int touchActiveSession(
+            @Param("sessionId") UUID sessionId,
+            @Param("userId") UUID userId,
+            @Param("activityAt") OffsetDateTime activityAt);
 
     @Modifying
     @Query("""

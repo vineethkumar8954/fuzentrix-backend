@@ -2,12 +2,14 @@ package com.fuzentrix.backend.controller.admin;
 
 import com.fuzentrix.backend.dto.request.admin.AdminAssignRolesRequest;
 import com.fuzentrix.backend.dto.request.admin.AdminCreateUserRequest;
+import com.fuzentrix.backend.dto.request.admin.AdminStartUserViewRequest;
 import com.fuzentrix.backend.dto.request.admin.AdminSetPermissionOverrideRequest;
 import com.fuzentrix.backend.dto.request.admin.AdminUserStatusRequest;
 import com.fuzentrix.backend.dto.response.admin.AdminCreateUserResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminUserDetailResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminUserPermissionsResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminUserSummaryResponse;
+import com.fuzentrix.backend.dto.response.admin.AdminUserViewSessionResponse;
 import com.fuzentrix.backend.dto.common.ApiRequest;
 import com.fuzentrix.backend.dto.common.ApiResult;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,8 +19,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.admin.AdminRolePermissionService;
 import com.fuzentrix.backend.service.admin.AdminUserService;
+import com.fuzentrix.backend.service.admin.AdminUserViewSessionService;
 import com.fuzentrix.backend.util.AdminPrincipalHelper;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
@@ -53,6 +57,7 @@ public class AdminUserController {
 
     private final AdminUserService adminUserService;
     private final AdminRolePermissionService adminRolePermissionService;
+    private final AdminUserViewSessionService adminUserViewSessionService;
     private final AdminPrincipalHelper principalHelper;
 
     @Operation(summary = "List users", description = "Paginated user list with optional filters for search, role, and active status.")
@@ -107,14 +112,13 @@ public class AdminUserController {
     @PostMapping
     public ResponseEntity<ApiResult<AdminCreateUserResponse>> createUser(
             @RequestBody @Valid ApiRequest<AdminCreateUserRequest> request,
-            @AuthenticationPrincipal CustomUserDetails currentUser,
             HttpServletRequest httpRequest,
             Authentication authentication) {
 
         boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
         String ip = principalHelper.getIpAddress(httpRequest);
         AdminCreateUserResponse response = adminUserService.createUser(
-                request.getInputData(), currentUser.getId(), isSuperAdmin, ip);
+                request.getInputData(), principalHelper.getActorId(authentication), isSuperAdmin, ip);
         return ResponseEntity.status(201).body(ApiResult.created(response));
     }
 
@@ -128,14 +132,13 @@ public class AdminUserController {
     public ResponseEntity<ApiResult<AdminUserDetailResponse>> updateUserStatus(
             @PathVariable UUID userId,
             @RequestBody @Valid ApiRequest<AdminUserStatusRequest> request,
-            @AuthenticationPrincipal CustomUserDetails currentUser,
             HttpServletRequest httpRequest,
             Authentication authentication) {
 
         boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
         String ip = principalHelper.getIpAddress(httpRequest);
         AdminUserDetailResponse response = adminUserService.updateUserStatus(
-                userId, request.getInputData(), currentUser.getId(), isSuperAdmin, ip);
+                userId, request.getInputData(), principalHelper.getActorId(authentication), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
@@ -148,7 +151,6 @@ public class AdminUserController {
     @DeleteMapping("/{userId}")
     public ResponseEntity<ApiResult<Void>> deleteUser(
             @PathVariable UUID userId,
-            @AuthenticationPrincipal CustomUserDetails currentUser,
             HttpServletRequest httpRequest,
             Authentication authentication) {
 
@@ -156,7 +158,7 @@ public class AdminUserController {
             throw new AccessDeniedException("SUPER_ADMIN required for permanent delete");
         }
         String ip = principalHelper.getIpAddress(httpRequest);
-        adminUserService.hardDeleteUser(userId, currentUser.getId(), ip);
+        adminUserService.hardDeleteUser(userId, principalHelper.getActorId(authentication), ip);
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("User deleted").build());
     }
@@ -171,14 +173,13 @@ public class AdminUserController {
     public ResponseEntity<ApiResult<AdminUserDetailResponse>> assignRoles(
             @PathVariable UUID userId,
             @RequestBody @Valid ApiRequest<AdminAssignRolesRequest> request,
-            @AuthenticationPrincipal CustomUserDetails currentUser,
             HttpServletRequest httpRequest,
             Authentication authentication) {
 
         boolean isSuperAdmin = principalHelper.isSuperAdmin(authentication);
         String ip = principalHelper.getIpAddress(httpRequest);
         AdminUserDetailResponse response = adminRolePermissionService.assignRoles(
-                userId, request.getInputData().getRoleName(), currentUser.getId(), isSuperAdmin, ip);
+                userId, request.getInputData().getRoleName(), principalHelper.getActorId(authentication), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
@@ -205,7 +206,6 @@ public class AdminUserController {
             @PathVariable UUID userId,
             @PathVariable String permissionName,
             @RequestBody @Valid ApiRequest<AdminSetPermissionOverrideRequest> request,
-            @AuthenticationPrincipal CustomUserDetails currentUser,
             HttpServletRequest httpRequest,
             Authentication authentication) {
 
@@ -213,7 +213,41 @@ public class AdminUserController {
         String ip = principalHelper.getIpAddress(httpRequest);
         AdminUserPermissionsResponse response = adminRolePermissionService.setPermissionOverride(
                 userId, permissionName, request.getInputData().getIsGranted(),
-                currentUser.getId(), isSuperAdmin, ip);
+                principalHelper.getActorId(authentication), isSuperAdmin, ip);
         return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/{userId}/view-as")
+    public ResponseEntity<ApiResult<AdminUserViewSessionResponse>> startUserViewSession(
+            @PathVariable UUID userId,
+            @RequestBody @Valid ApiRequest<AdminStartUserViewRequest> request,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+
+        String ip = principalHelper.getIpAddress(httpRequest);
+        AdminUserViewSessionResponse response = adminUserViewSessionService.start(
+                userId,
+                request.getInputData().getPurpose(),
+                currentUser,
+                ip,
+                httpResponse
+        );
+        return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/view-as/end")
+    public ResponseEntity<ApiResult<Void>> endUserViewSession(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+
+        String ip = principalHelper.getIpAddress(httpRequest);
+        adminUserViewSessionService.end(currentUser, ip, httpResponse);
+        return ResponseEntity.ok(ApiResult.<Void>builder()
+                .success(true)
+                .statusCode(200)
+                .message("User view session ended")
+                .build());
     }
 }

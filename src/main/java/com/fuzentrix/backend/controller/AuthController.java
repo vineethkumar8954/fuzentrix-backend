@@ -2,6 +2,9 @@ package com.fuzentrix.backend.controller;
 
 import com.fuzentrix.backend.dto.auth.CompleteSignupRequest;
 import com.fuzentrix.backend.dto.auth.LoginRequest;
+import com.fuzentrix.backend.dto.auth.LoginResendOtpRequest;
+import com.fuzentrix.backend.dto.auth.LoginResponse;
+import com.fuzentrix.backend.dto.auth.LoginVerifyOtpRequest;
 import com.fuzentrix.backend.dto.auth.PasswordResetCompleteRequest;
 import com.fuzentrix.backend.dto.auth.PasswordResetRequestOtpRequest;
 import com.fuzentrix.backend.dto.auth.PasswordResetRequestOtpResponse;
@@ -52,13 +55,31 @@ public class AuthController {
         @ApiResponse(responseCode = "401", description = "Invalid credentials")
     })
     @PostMapping("/login")
-    public ResponseEntity<Void> login(
+    public ResponseEntity<ApiResult<LoginResponse>> login(
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        authService.login(request, httpRequest, httpResponse);
-        return ResponseEntity.ok().build();
+        LoginResponse response = authService.login(request, httpRequest, httpResponse);
+        return ResponseEntity.ok(ApiResult.ok(response));
+    }
+
+    @PostMapping("/login/verify-otp")
+    public ResponseEntity<ApiResult<Void>> verifyLoginOtp(
+            @Valid @RequestBody LoginVerifyOtpRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
+        authService.verifyLoginOtp(request, httpRequest, httpResponse);
+        return ResponseEntity.ok(ApiResult.ok(null));
+    }
+
+    @PostMapping("/login/resend-otp")
+    public ResponseEntity<ApiResult<LoginResponse>> resendLoginOtp(
+            @Valid @RequestBody LoginResendOtpRequest request
+    ) {
+        LoginResponse response = authService.resendLoginOtp(request);
+        return ResponseEntity.ok(ApiResult.ok(response));
     }
 
     @Operation(summary = "Register (disabled)", description = "Direct registration is disabled. Use the OTP signup flow instead.")

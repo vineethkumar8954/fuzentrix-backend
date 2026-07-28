@@ -14,43 +14,102 @@ import java.util.UUID;
 public class CustomUserDetails implements UserDetails {
 
     private final User user;
+    private final User actorUser;
+    private final String impersonationPurpose;
+    private final String impersonationTargetRole;
+    private final String impersonationStartedAt;
 
     public CustomUserDetails(User user) {
         this.user = user;
+        this.actorUser = null;
+        this.impersonationPurpose = null;
+        this.impersonationTargetRole = null;
+        this.impersonationStartedAt = null;
+    }
+
+    public CustomUserDetails(
+            User user,
+            User actorUser,
+            String impersonationPurpose,
+            String impersonationTargetRole,
+            String impersonationStartedAt
+    ) {
+        this.user = user;
+        this.actorUser = actorUser;
+        this.impersonationPurpose = impersonationPurpose;
+        this.impersonationTargetRole = impersonationTargetRole;
+        this.impersonationStartedAt = impersonationStartedAt;
     }
 
     public User getUser() {
         return user;
     }
 
+    public User getActorUser() {
+        return actorUser;
+    }
+
     public UUID getId() {
         return user.getId();
+    }
+
+    public UUID getActorId() {
+        return actorUser != null ? actorUser.getId() : user.getId();
+    }
+
+    public String getActorEmail() {
+        return actorUser != null ? actorUser.getEmail() : user.getEmail();
+    }
+
+    public boolean isImpersonating() {
+        return actorUser != null;
+    }
+
+    public String getImpersonationPurpose() {
+        return impersonationPurpose;
+    }
+
+    public String getImpersonationTargetRole() {
+        return impersonationTargetRole;
+    }
+
+    public String getImpersonationStartedAt() {
+        return impersonationStartedAt;
+    }
+
+    public boolean hasRole(String roleName) {
+        return getAuthorities().stream()
+                .anyMatch(authority ->
+                        authority.getAuthority().equals("ROLE_" + roleName)
+                                || authority.getAuthority().equals(roleName));
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         Set<GrantedAuthority> authorities = new HashSet<>();
 
-        // Add role grants (ROLE_ prefix required for hasRole/hasAnyRole checks)
-        // and permissions derived from each role
-        user.getRoles().forEach(role -> {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
-            role.getPermissions().forEach(permission -> {
-                authorities.add(new SimpleGrantedAuthority(permission.getName()));
-            });
-        });
-
-        // Add specific user permissions (overrides)
-        for (UserPermission userPerm : user.getUserPermissions()) {
-            if (userPerm.getIsGranted()) {
-                authorities.add(new SimpleGrantedAuthority(userPerm.getPermission().getName()));
-            } else {
-                // Remove if explicitly denied
-                authorities.remove(new SimpleGrantedAuthority(userPerm.getPermission().getName()));
-            }
+        addAuthorities(authorities, user);
+        if (actorUser != null) {
+            addAuthorities(authorities, actorUser);
         }
 
         return authorities;
+    }
+
+    private void addAuthorities(Set<GrantedAuthority> authorities, User sourceUser) {
+        sourceUser.getRoles().forEach(role -> {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
+            role.getPermissions().forEach(permission ->
+                    authorities.add(new SimpleGrantedAuthority(permission.getName())));
+        });
+
+        for (UserPermission userPerm : sourceUser.getUserPermissions()) {
+            if (userPerm.getIsGranted()) {
+                authorities.add(new SimpleGrantedAuthority(userPerm.getPermission().getName()));
+            } else {
+                authorities.remove(new SimpleGrantedAuthority(userPerm.getPermission().getName()));
+            }
+        }
     }
 
     @Override

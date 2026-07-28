@@ -1,6 +1,5 @@
 # Local profile — activate with: spring.profiles.active=local
 # These settings override the base application.yml for local development only.
-
 spring:
   jpa:
     show-sql: true
@@ -18,6 +17,8 @@ cdn:
   # Same-origin playback goes through the frontend /api proxy, which forwards to
   # the backend HLS proxy for private R2 objects.
   base-url: /api/v1/media/hls
+
+
 
 cloudflare:
   r2:

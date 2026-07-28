@@ -352,4 +352,11 @@ public class StudentController {
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Review deleted").data(null).build());
     }
+
+    @Operation(summary = "Activity heartbeat", description = "No-op endpoint used to keep active student sessions fresh.")
+    @PreAuthorize("hasAuthority('COURSE_ACCESS')")
+    @PostMapping("/activity/heartbeat")
+    public ResponseEntity<Void> activityHeartbeat() {
+        return ResponseEntity.noContent().build();
+    }
 }

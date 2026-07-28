@@ -1,11 +1,15 @@
 package com.fuzentrix.backend.service;
 
 import com.fuzentrix.backend.dto.auth.LoginRequest;
+import com.fuzentrix.backend.dto.auth.LoginResendOtpRequest;
+import com.fuzentrix.backend.dto.auth.LoginResponse;
+import com.fuzentrix.backend.dto.auth.LoginVerifyOtpRequest;
 import com.fuzentrix.backend.dto.auth.RegisterRequest;
 import com.fuzentrix.backend.entity.Role;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserSession;
 import com.fuzentrix.backend.exception.ConflictException;
+import com.fuzentrix.backend.exception.SessionIdleTimeoutException;
 import com.fuzentrix.backend.exception.UnauthorizedException;
 import com.fuzentrix.backend.repository.RoleRepository;
 import com.fuzentrix.backend.repository.UserRepository;
@@ -15,6 +19,7 @@ import com.fuzentrix.backend.service.UserProfileService;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.security.JwtService;
 import com.fuzentrix.backend.security.TokenHashUtil;
+import com.fuzentrix.backend.service.admin.AdminUserViewSessionService;
 import com.fuzentrix.backend.util.IdentityNormalizationUtil;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +43,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.Map;
 import java.util.HashMap;
+import io.jsonwebtoken.JwtException;
 
 @Service
 @RequiredArgsConstructor
@@ -53,6 +59,9 @@ public class AuthService {
     private final UserProfileRepository userProfileRepository;
     private final PublicUserIdService publicUserIdService;
     private final RedisSessionService redisSessionService;
+    private final AdminLoginTwoFactorService adminLoginTwoFactorService;
+    private final RefreshRequestCoordinator refreshRequestCoordinator;
+    private final RefreshTokenRotationService refreshTokenRotationService;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
@@ -64,18 +73,46 @@ public class AuthService {
     private boolean cookieSecure;
 
     @Transactional
-    public void login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+    public LoginResponse login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         String normalizedEmail = IdentityNormalizationUtil.normalizeEmail(request.getEmail());
 
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(normalizedEmail, request.getPassword())
         );
 
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElseThrow();
+        User user = userRepository.findByEmailWithAuthorities(normalizedEmail).orElseThrow();
+
+        if (adminLoginTwoFactorService.requiresTwoFactor(user)) {
+            return adminLoginTwoFactorService.requestLoginOtp(user, httpRequest.getRemoteAddr());
+        }
+
+        completeLoginSession(user, request.getDeviceInfo(), httpRequest, httpResponse);
+        return LoginResponse.builder()
+                .twoFactorRequired(false)
+                .build();
+    }
+
+    @Transactional
+    public void verifyLoginOtp(LoginVerifyOtpRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        User user = adminLoginTwoFactorService.verifyLoginOtp(request);
+        completeLoginSession(user, request.getDeviceInfo(), httpRequest, httpResponse);
+    }
+
+    public LoginResponse resendLoginOtp(LoginResendOtpRequest request) {
+        return adminLoginTwoFactorService.resendLoginOtp(request);
+    }
+
+    private void completeLoginSession(
+            User user,
+            String deviceInfo,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
         CustomUserDetails userDetails = new CustomUserDetails(user);
+        OffsetDateTime now = OffsetDateTime.now();
 
         // Clean up expired/revoked sessions for this user before creating a new one
-        sessionRepository.deleteExpiredOrRevokedSessionsForUser(user.getId(), OffsetDateTime.now());
+        sessionRepository.deleteExpiredOrRevokedSessionsForUser(user.getId(), now);
 
         UUID sessionId = UUID.randomUUID();
         boolean isStudent = user.getRoles().stream()
@@ -83,7 +120,7 @@ public class AuthService {
 
         if (isStudent) {
             // Revoke all existing active sessions in PostgreSQL
-            sessionRepository.revokeAllActiveSessionsForUser(user.getId(), OffsetDateTime.now());
+            sessionRepository.revokeAllActiveSessionsForUser(user.getId(), now);
         }
 
         Map<String, Object> extraClaims = new HashMap<>();
@@ -97,9 +134,10 @@ public class AuthService {
                 .id(sessionId)
                 .user(user)
                 .refreshTokenHash(TokenHashUtil.hash(refreshToken))
-                .deviceInfo(request.getDeviceInfo() != null ? request.getDeviceInfo() : httpRequest.getHeader(HttpHeaders.USER_AGENT))
+                .deviceInfo(deviceInfo != null ? deviceInfo : httpRequest.getHeader(HttpHeaders.USER_AGENT))
                 .ipAddress(httpRequest.getRemoteAddr())
-                .expiresAt(OffsetDateTime.now().plus(Duration.ofMillis(refreshExpiration)))
+                .expiresAt(now.plus(Duration.ofMillis(refreshExpiration)))
+                .lastActivityAt(now)
                 .isRevoked(false)
                 .build();
         sessionRepository.save(session);
@@ -159,7 +197,6 @@ public class AuthService {
         userProfileService.createProfile(user, normalizedRequest);
     }
 
-    @Transactional
     public void refreshToken(HttpServletRequest request, HttpServletResponse response) {
         String refreshToken = extractRefreshTokenFromCookies(request);
 
@@ -167,65 +204,40 @@ public class AuthService {
             throw new UnauthorizedException("Refresh token missing");
         }
 
-        // Look up the session by hashed token
-        UserSession session = sessionRepository.findByRefreshTokenHash(TokenHashUtil.hash(refreshToken))
-                .orElseThrow(() -> new UnauthorizedException("Invalid refresh token"));
+        String submittedTokenHash = TokenHashUtil.hash(refreshToken);
+        try {
+            RefreshTokenPair rotated = refreshRequestCoordinator.coordinate(
+                    submittedTokenHash,
+                    () -> refreshTokenRotationService.rotate(refreshToken, submittedTokenHash)
+            );
+            setTokenCookies(response, rotated.accessToken(), rotated.refreshToken());
+        } catch (SessionIdleTimeoutException ex) {
+            clearTokenCookies(response);
+            throw ex;
+        }
+    }
 
-        if (session.getIsRevoked() || session.getExpiresAt().isBefore(OffsetDateTime.now())) {
-            throw new UnauthorizedException("Refresh token expired or revoked");
+    @Transactional
+    public void recordActivity(
+            CustomUserDetails currentUser,
+            HttpServletRequest request
+    ) {
+        String accessToken = extractCookie(request, "access_token");
+        if (accessToken == null || currentUser == null) {
+            throw new UnauthorizedException("Authenticated session missing");
         }
 
-        String userEmail = jwtService.extractUsername(refreshToken);
-        User user = userRepository.findByEmail(userEmail).orElseThrow();
-        CustomUserDetails userDetails = new CustomUserDetails(user);
-
-        if (!jwtService.isTokenValid(refreshToken, userDetails)) {
-            throw new UnauthorizedException("Invalid refresh token");
-        }
-
-        boolean isStudent = user.getRoles().stream()
-                .anyMatch(r -> r.getName().equals("STUDENT"));
-
-        if (isStudent) {
-            String sessionIdStr = jwtService.extractSessionId(refreshToken);
-            if (!redisSessionService.isSessionActive(user.getId().toString(), sessionIdStr)) {
-                throw new UnauthorizedException("SESSION_REPLACED");
+        try {
+            UUID sessionId = UUID.fromString(jwtService.extractSessionId(accessToken));
+            UUID actorId = currentUser.getActorId();
+            OffsetDateTime now = OffsetDateTime.now();
+            int updatedSessions = sessionRepository.touchActiveSession(sessionId, actorId, now);
+            if (updatedSessions == 0) {
+                throw new UnauthorizedException("Session expired or revoked");
             }
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new UnauthorizedException("Invalid access token", ex);
         }
-
-        // Revoke the old session — refresh token rotation
-        session.setIsRevoked(true);
-        sessionRepository.save(session);
-
-        // Issue new access + refresh tokens and create a new session
-        String newSessionId = UUID.randomUUID().toString();
-
-        Map<String, Object> extraClaims = new HashMap<>();
-        extraClaims.put("sessionId", newSessionId);
-
-        String newAccessToken = jwtService.generateToken(extraClaims, userDetails);
-        String newRefreshToken = jwtService.generateRefreshToken(extraClaims, userDetails);
-
-        UserSession newSession = UserSession.builder()
-                .id(UUID.fromString(newSessionId))
-                .user(user)
-                .refreshTokenHash(TokenHashUtil.hash(newRefreshToken))
-                .deviceInfo(session.getDeviceInfo())
-                .ipAddress(session.getIpAddress())
-                .expiresAt(OffsetDateTime.now().plus(Duration.ofMillis(refreshExpiration)))
-                .isRevoked(false)
-                .build();
-        sessionRepository.save(newSession);
-
-        if (isStudent) {
-            registerAfterCommit(() -> redisSessionService.saveActiveSession(
-                    user.getId().toString(),
-                    newSessionId,
-                    refreshExpiration
-            ));
-        }
-
-        setTokenCookies(response, newAccessToken, newRefreshToken);
     }
 
     @Transactional
@@ -241,16 +253,23 @@ public class AuthService {
             });
         }
 
-        // Clear cookies regardless of whether a session was found
+        clearTokenCookies(response);
+    }
+
+    private void clearTokenCookies(HttpServletResponse response) {
         ResponseCookie accessCookie = ResponseCookie.from("access_token", "")
                 .httpOnly(true).secure(cookieSecure)
                 .path("/").maxAge(0).sameSite("Lax").build();
         ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", "")
                 .httpOnly(true).secure(cookieSecure)
                 .path("/").maxAge(0).sameSite("Lax").build();
+        ResponseCookie userViewCookie = ResponseCookie.from(AdminUserViewSessionService.USER_VIEW_COOKIE_NAME, "")
+                .httpOnly(true).secure(cookieSecure)
+                .path("/").maxAge(0).sameSite("Lax").build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, userViewCookie.toString());
     }
 
     private void clearActiveStudentSessionIfCurrent(String refreshToken, UserSession session) {
@@ -311,9 +330,13 @@ public class AuthService {
     }
 
     private String extractRefreshTokenFromCookies(HttpServletRequest request) {
+        return extractCookie(request, "refresh_token");
+    }
+
+    private String extractCookie(HttpServletRequest request, String cookieName) {
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
-                if ("refresh_token".equals(cookie.getName())) {
+                if (cookieName.equals(cookie.getName())) {
                     return cookie.getValue();
                 }
             }

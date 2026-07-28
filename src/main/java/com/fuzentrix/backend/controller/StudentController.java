@@ -43,6 +43,8 @@ import com.fuzentrix.backend.service.student.StudentItemService;
 import com.fuzentrix.backend.service.student.VideoProgressService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +63,10 @@ public class StudentController {
     private final ItemReviewService reviewService;
 
     @Operation(summary = "List enrolled courses", description = "Returns all enrolled courses. Supports optional search on title. Pass page+size to paginate.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Enrolled courses returned"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses")
     public ResponseEntity<ApiResult<List<EnrolledCourseResponse>>> listEnrolledCourses(
@@ -75,6 +81,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Get course outline", description = "Returns full course outline with sections, items, and unlock state.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course outline returned"),
+        @ApiResponse(responseCode = "401", description = "Not enrolled"),
+        @ApiResponse(responseCode = "404", description = "Course not found or not published")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<ApiResult<CourseOutlineResponse>> getCourseOutline(
@@ -87,6 +98,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Get item detail", description = "Returns polymorphic item detail. Updates last_accessed_at on every call.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item detail returned"),
+        @ApiResponse(responseCode = "403", description = "Item is locked or enrollment revoked"),
+        @ApiResponse(responseCode = "404", description = "Item not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses/{courseId}/items/{itemId}")
     public ResponseEntity<ApiResult<ItemDetailResponse>> getItemDetail(
@@ -100,6 +116,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Get video stream URL", description = "Returns CDN manifest URL and signed token for video playback.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Stream URL returned"),
+        @ApiResponse(responseCode = "403", description = "Item locked or enrollment revoked"),
+        @ApiResponse(responseCode = "404", description = "Item not found or not a video")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses/{courseId}/items/{itemId}/stream")
     public ResponseEntity<ApiResult<StudentStreamUrlResponse>> getStreamUrl(
@@ -113,6 +134,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Get resource access URL", description = "Returns presigned S3 URL for file resources, or external URL for LINK type.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Resource URL returned"),
+        @ApiResponse(responseCode = "403", description = "Item locked or enrollment revoked"),
+        @ApiResponse(responseCode = "404", description = "Item not found or not a resource")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses/{courseId}/items/{itemId}/resource")
     public ResponseEntity<ApiResult<ResourceAccessResponse>> getResourceAccess(
@@ -126,6 +152,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Record video heartbeat", description = "Updates video watch position and triggers completion check.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Progress updated"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "403", description = "Item locked or enrollment revoked")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/courses/{courseId}/items/{itemId}/progress/video")
     public ResponseEntity<ApiResult<VideoProgressResponse>> recordVideoProgress(
@@ -141,6 +172,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Mark resource complete", description = "Explicitly marks a resource item as completed.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Resource marked complete"),
+        @ApiResponse(responseCode = "403", description = "Item locked or enrollment revoked"),
+        @ApiResponse(responseCode = "404", description = "Item not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/courses/{courseId}/items/{itemId}/progress/resource/complete")
     public ResponseEntity<ApiResult<ResourceCompletionResponse>> markResourceComplete(
@@ -155,6 +191,10 @@ public class StudentController {
     }
 
     @Operation(summary = "List quiz attempts", description = "Returns all submitted attempts for this quiz item, ordered by attempt number.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Attempts returned"),
+        @ApiResponse(responseCode = "403", description = "Item locked or enrollment revoked")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses/{courseId}/items/{itemId}/quiz-attempts")
     public ResponseEntity<ApiResult<List<QuizAttemptListItemResponse>>> listAttempts(
@@ -170,6 +210,12 @@ public class StudentController {
 
     @Operation(summary = "Start or resume quiz attempt",
                description = "Idempotent. Creates a new attempt or resumes an existing open attempt. Returns 201 for new, 200 for resume.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Existing attempt resumed"),
+        @ApiResponse(responseCode = "201", description = "New attempt started"),
+        @ApiResponse(responseCode = "400", description = "No more attempts allowed"),
+        @ApiResponse(responseCode = "403", description = "Item locked or enrollment revoked")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/courses/{courseId}/items/{itemId}/quiz-attempts")
     public ResponseEntity<ApiResult<StartAttemptResponse>> startAttempt(
@@ -192,6 +238,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Get attempt state", description = "Returns result state of a submitted or revealed attempt.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Attempt state returned"),
+        @ApiResponse(responseCode = "403", description = "Attempt belongs to another user"),
+        @ApiResponse(responseCode = "404", description = "Attempt not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/quiz-attempts/{attemptId}")
     public ResponseEntity<ApiResult<AttemptStateResponse>> getAttemptState(
@@ -204,6 +255,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Submit quiz attempt", description = "Submits all answers for the open attempt. Single payload with all answers.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Attempt submitted — score returned"),
+        @ApiResponse(responseCode = "400", description = "Attempt already submitted or validation error"),
+        @ApiResponse(responseCode = "404", description = "Attempt not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/quiz-attempts/{attemptId}/submit")
     public ResponseEntity<ApiResult<SubmitAttemptResponse>> submitAttempt(
@@ -220,6 +276,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Reveal answers", description = "Irreversibly reveals correct answers. No further attempts allowed after this.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Answers revealed"),
+        @ApiResponse(responseCode = "400", description = "Attempt not yet submitted"),
+        @ApiResponse(responseCode = "404", description = "Attempt not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/quiz-attempts/{attemptId}/reveal")
     public ResponseEntity<ApiResult<AttemptStateResponse>> revealAnswers(
@@ -232,6 +293,11 @@ public class StudentController {
     }
 
     @Operation(summary = "Submit or update review", description = "Upserts a review. Returns 201 on first submission, 200 on update.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Review updated"),
+        @ApiResponse(responseCode = "201", description = "Review submitted"),
+        @ApiResponse(responseCode = "400", description = "Validation error or item not completable")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @PostMapping("/courses/{courseId}/items/{itemId}/review")
     public ResponseEntity<ApiResult<ReviewResponse>> upsertReview(
@@ -254,6 +320,10 @@ public class StudentController {
     }
 
     @Operation(summary = "Get own review", description = "Returns the student's own review for this item. 404 if not yet reviewed.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Review returned"),
+        @ApiResponse(responseCode = "404", description = "No review submitted yet")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @GetMapping("/courses/{courseId}/items/{itemId}/review")
     public ResponseEntity<ApiResult<ReviewResponse>> getOwnReview(
@@ -267,6 +337,10 @@ public class StudentController {
     }
 
     @Operation(summary = "Delete own review", description = "Hard-deletes the student's own review. 404 if none exists.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Review deleted"),
+        @ApiResponse(responseCode = "404", description = "No review to delete")
+    })
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     @DeleteMapping("/courses/{courseId}/items/{itemId}/review")
     public ResponseEntity<ApiResult<Void>> deleteOwnReview(

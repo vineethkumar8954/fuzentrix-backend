@@ -15,6 +15,10 @@ import com.fuzentrix.backend.dto.auth.VerifyOtpResponse;
 import com.fuzentrix.backend.dto.common.ApiResult;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.service.AuthService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.fuzentrix.backend.service.passwordreset.PasswordResetService;
 import com.fuzentrix.backend.service.signup.SignupOtpService;
 import com.fuzentrix.backend.service.signup.SignupRegistrationService;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
+@Tag(name = "Authentication", description = "Login, OTP-based signup, password reset, token refresh, and logout")
 public class AuthController {
 
     @Value("${app.security.trusted-proxies:127.0.0.1/32,::1/128}")
@@ -40,6 +45,12 @@ public class AuthController {
     private final SignupRegistrationService signupRegistrationService;
     private final PasswordResetService passwordResetService;
 
+    @Operation(summary = "Login", description = "Authenticates with email/password. Sets HttpOnly JWT cookies on success.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Login successful — JWT cookies set"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "401", description = "Invalid credentials")
+    })
     @PostMapping("/login")
     public ResponseEntity<Void> login(
             @Valid @RequestBody LoginRequest request,
@@ -50,6 +61,8 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
+    @Operation(summary = "Register (disabled)", description = "Direct registration is disabled. Use the OTP signup flow instead.")
+    @ApiResponse(responseCode = "400", description = "Direct registration is disabled")
     @PostMapping("/register")
     public ResponseEntity<Void> register(
             @Valid @RequestBody RegisterRequest request
@@ -57,6 +70,11 @@ public class AuthController {
         throw new BadRequestException("Direct registration is disabled. Use the OTP signup flow.");
     }
 
+    @Operation(summary = "Request signup OTP", description = "Sends a one-time code to the provided email to begin the signup flow.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "OTP sent"),
+        @ApiResponse(responseCode = "400", description = "Invalid email or rate limit exceeded")
+    })
     @PostMapping("/signup/request-otp")
     public ResponseEntity<ApiResult<RequestOtpResponse>> requestOtp(
             @Valid @RequestBody SignupOtpRequest request,
@@ -66,6 +84,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Verify signup OTP", description = "Validates the OTP and returns a short-lived signup token to complete registration.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "OTP verified — signup token returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/signup/verify-otp")
     public ResponseEntity<ApiResult<VerifyOtpResponse>> verifyOtp(
             @Valid @RequestBody VerifyOtpRequest request
@@ -74,6 +97,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Complete signup", description = "Creates the user account using the signup token from the verify-otp step.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Account created"),
+        @ApiResponse(responseCode = "400", description = "Invalid signup token or validation error")
+    })
     @PostMapping("/signup/complete")
     public ResponseEntity<ApiResult<Void>> completeSignup(
             @Valid @RequestBody CompleteSignupRequest request
@@ -82,6 +110,11 @@ public class AuthController {
         return ResponseEntity.status(201).body(ApiResult.created(null));
     }
 
+    @Operation(summary = "Request password reset OTP", description = "Sends a reset OTP to the email. Response is intentionally generic to avoid user enumeration.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Response sent (OTP delivered if account exists)"),
+        @ApiResponse(responseCode = "400", description = "Validation error or rate limit exceeded")
+    })
     @PostMapping("/password-reset/request-otp")
     public ResponseEntity<ApiResult<PasswordResetRequestOtpResponse>> requestPasswordResetOtp(
             @Valid @RequestBody PasswordResetRequestOtpRequest request,
@@ -98,6 +131,11 @@ public class AuthController {
         );
     }
 
+    @Operation(summary = "Verify password reset OTP", description = "Validates the reset OTP and returns a short-lived reset token.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "OTP verified — reset token returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/password-reset/verify-otp")
     public ResponseEntity<ApiResult<PasswordResetVerifyOtpResponse>> verifyPasswordResetOtp(
             @Valid @RequestBody PasswordResetVerifyOtpRequest request
@@ -106,6 +144,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Complete password reset", description = "Sets a new password using the reset token from the verify-otp step.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Password updated"),
+        @ApiResponse(responseCode = "400", description = "Invalid reset token or weak password")
+    })
     @PostMapping("/password-reset/complete")
     public ResponseEntity<ApiResult<Void>> completePasswordReset(
             @Valid @RequestBody PasswordResetCompleteRequest request
@@ -114,6 +157,11 @@ public class AuthController {
         return ResponseEntity.ok(ApiResult.ok(null));
     }
 
+    @Operation(summary = "Refresh access token", description = "Issues a new access token using the refresh token cookie.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "New access token set in cookie"),
+        @ApiResponse(responseCode = "401", description = "Refresh token missing, invalid, or expired")
+    })
     @PostMapping("/refresh")
     public ResponseEntity<Void> refresh(
             HttpServletRequest request,
@@ -123,6 +171,8 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
+    @Operation(summary = "Logout", description = "Invalidates the current session and clears JWT cookies.")
+    @ApiResponse(responseCode = "200", description = "Logged out successfully")
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
             HttpServletRequest request,

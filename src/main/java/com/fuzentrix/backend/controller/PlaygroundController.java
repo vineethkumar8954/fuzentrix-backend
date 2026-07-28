@@ -7,6 +7,9 @@ import com.fuzentrix.backend.dto.request.student.SavePlaygroundRequest;
 import com.fuzentrix.backend.dto.response.student.CodePlaygroundResponse;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.student.CodePlaygroundService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +29,11 @@ public class PlaygroundController {
 
     private final CodePlaygroundService playgroundService;
 
+    @Operation(summary = "List playgrounds", description = "Returns all playgrounds owned by the current student, ordered by last updated.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Playground list returned"),
+        @ApiResponse(responseCode = "403", description = "Insufficient permissions")
+    })
     @GetMapping
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ResponseEntity<ApiResult<List<CodePlaygroundResponse>>> list(
@@ -35,6 +43,12 @@ public class PlaygroundController {
                 .message("Playgrounds fetched").build());
     }
 
+    @Operation(summary = "Create playground", description = "Creates a new named playground for the given language with empty code.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Playground created"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "404", description = "Language not found")
+    })
     @PostMapping
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ResponseEntity<ApiResult<CodePlaygroundResponse>> create(
@@ -47,6 +61,11 @@ public class PlaygroundController {
                         .message("Playground created").build());
     }
 
+    @Operation(summary = "Get playground", description = "Returns a single playground by ID. Returns 404 if it doesn't exist or belongs to another user.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Playground returned"),
+        @ApiResponse(responseCode = "404", description = "Playground not found")
+    })
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ResponseEntity<ApiResult<CodePlaygroundResponse>> get(
@@ -57,6 +76,12 @@ public class PlaygroundController {
                 .message("Playground fetched").build());
     }
 
+    @Operation(summary = "Save playground", description = "Updates the name and code of an existing playground. Language cannot be changed after creation.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Playground saved"),
+        @ApiResponse(responseCode = "400", description = "Validation error"),
+        @ApiResponse(responseCode = "404", description = "Playground not found")
+    })
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ResponseEntity<ApiResult<CodePlaygroundResponse>> save(
@@ -69,6 +94,11 @@ public class PlaygroundController {
                 .message("Playground saved").build());
     }
 
+    @Operation(summary = "Delete playground", description = "Permanently deletes a playground owned by the current student.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Playground deleted"),
+        @ApiResponse(responseCode = "404", description = "Playground not found")
+    })
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ResponseEntity<Void> delete(

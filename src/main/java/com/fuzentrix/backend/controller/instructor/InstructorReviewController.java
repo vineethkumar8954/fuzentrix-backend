@@ -7,6 +7,8 @@ import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.student.ItemReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -31,6 +33,11 @@ public class InstructorReviewController {
         summary = "List course reviews",
         description = "Returns paginated student reviews for a course. Optionally filter by itemId or rating. " +
                       "Student identity is never included in the response.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Reviews returned"),
+        @ApiResponse(responseCode = "403", description = "Not the course owner"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/courses/{courseId}/reviews")
     public ResponseEntity<ApiResult<CourseReviewsResponse>> getCourseReviews(
@@ -55,6 +62,11 @@ public class InstructorReviewController {
         summary = "List item reviews",
         description = "Returns paginated student reviews for a specific item within a course. " +
                       "Item metadata (id, title, type) is included at the top level.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item reviews returned"),
+        @ApiResponse(responseCode = "403", description = "Not the course owner"),
+        @ApiResponse(responseCode = "404", description = "Course or item not found")
+    })
     @PreAuthorize("hasAuthority('COURSE_MANAGE')")
     @GetMapping("/courses/{courseId}/items/{itemId}/reviews")
     public ResponseEntity<ApiResult<ItemReviewsResponse>> getItemReviews(

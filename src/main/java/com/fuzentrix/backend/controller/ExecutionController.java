@@ -10,6 +10,9 @@ import com.fuzentrix.backend.dto.response.student.PracticeExecutionResponse;
 import com.fuzentrix.backend.repository.CodingLanguageRepository;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.coding.PracticeExecutionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +41,8 @@ public class ExecutionController {
     private final StringRedisTemplate       redisTemplate;
     private final ObjectMapper              objectMapper;
 
+    @Operation(summary = "List supported languages", description = "Returns all active coding languages. Response is cached in Redis for 1 hour.")
+    @ApiResponse(responseCode = "200", description = "Language list returned")
     @GetMapping("/languages")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ApiResult<List<LanguageResponse>> languages() {
@@ -59,6 +64,11 @@ public class ExecutionController {
         return ApiResult.ok(list);
     }
 
+    @Operation(summary = "Submit code for execution", description = "Submits code to the Judge0 execution engine. Returns an executionId to poll for results.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "202", description = "Execution accepted — poll /{executionId} for results"),
+        @ApiResponse(responseCode = "400", description = "Validation error or unsupported language")
+    })
     @PostMapping("/run")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ResponseEntity<ApiResult<Map<String, String>>> run(
@@ -69,6 +79,11 @@ public class ExecutionController {
                 .body(ApiResult.ok(Map.of("executionId", executionId)));
     }
 
+    @Operation(summary = "Get execution result", description = "Polls for the result of a previously submitted code execution. Returns PENDING until the judge responds.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Result returned (may be PENDING)"),
+        @ApiResponse(responseCode = "404", description = "Execution ID not found or expired")
+    })
     @GetMapping("/{executionId}")
     @PreAuthorize("hasAuthority('COURSE_ACCESS')")
     public ApiResult<PracticeExecutionResponse> getResult(

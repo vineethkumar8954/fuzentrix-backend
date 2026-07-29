@@ -48,6 +48,9 @@ public class AdminLoginTwoFactorService {
     private final OtpMailService otpMailService;
     private final UserRepository userRepository;
 
+    @Value("${app.admin-login-2fa.enabled:false}")
+    private boolean enabled;
+
     @Value("${app.admin-login-2fa.secret}")
     private String secret;
 
@@ -70,11 +73,13 @@ public class AdminLoginTwoFactorService {
     private long rateLimitWindowSeconds;
 
     public boolean requiresTwoFactor(User user) {
-        return user.getRoles().stream()
+        return enabled && user.getRoles().stream()
                 .anyMatch(role -> "ADMIN".equals(role.getName()) || "SUPER_ADMIN".equals(role.getName()));
     }
 
     public LoginResponse requestLoginOtp(User user, String clientIpAddress) {
+        ensureEnabled();
+
         String challengeToken = UUID.randomUUID().toString();
         String otp = generateOtp();
         OffsetDateTime now = OffsetDateTime.now();
@@ -112,6 +117,8 @@ public class AdminLoginTwoFactorService {
     }
 
     public LoginResponse resendLoginOtp(LoginResendOtpRequest request) {
+        ensureEnabled();
+
         String challengeToken = request.getChallengeToken();
         try {
             LoginChallengeState currentState = findChallenge(challengeToken)
@@ -157,6 +164,8 @@ public class AdminLoginTwoFactorService {
     }
 
     public User verifyLoginOtp(LoginVerifyOtpRequest request) {
+        ensureEnabled();
+
         try {
             LoginChallengeState challengeState = findChallenge(request.getChallengeToken())
                     .orElseThrow(() -> new BadRequestException("Login OTP challenge is invalid or expired"));
@@ -203,6 +212,12 @@ public class AdminLoginTwoFactorService {
             throw new ServiceUnavailableException("Unable to verify login OTP right now. Please try again later.", ex);
         } catch (IllegalArgumentException ex) {
             throw new UnauthorizedException("Invalid login OTP challenge", ex);
+        }
+    }
+
+    private void ensureEnabled() {
+        if (!enabled) {
+            throw new BadRequestException("Admin login 2FA is disabled");
         }
     }
 

@@ -1,7 +1,9 @@
 package com.fuzentrix.backend.service;
 
 import com.fuzentrix.backend.dto.auth.LoginResendOtpRequest;
+import com.fuzentrix.backend.entity.Role;
 import com.fuzentrix.backend.entity.User;
+import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.exception.ServiceUnavailableException;
 import com.fuzentrix.backend.exception.TooManyRequestsException;
 import com.fuzentrix.backend.repository.UserRepository;
@@ -22,11 +24,14 @@ import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -62,9 +67,10 @@ class AdminLoginTwoFactorServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        org.mockito.Mockito.lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
         service = new AdminLoginTwoFactorService(redisTemplate, otpMailService, userRepository);
+        ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "secret", "test-secret");
         ReflectionTestUtils.setField(service, "otpExpirySeconds", 300L);
         ReflectionTestUtils.setField(service, "resendCooldownSeconds", 60L);
@@ -72,6 +78,33 @@ class AdminLoginTwoFactorServiceTest {
         ReflectionTestUtils.setField(service, "userMaxPerWindow", 5);
         ReflectionTestUtils.setField(service, "ipMaxPerWindow", 20);
         ReflectionTestUtils.setField(service, "rateLimitWindowSeconds", 900L);
+    }
+
+    @Test
+    void requiresTwoFactorReturnsFalseWhenFeatureIsDisabled() {
+        ReflectionTestUtils.setField(service, "enabled", false);
+        User admin = userWithRole("ADMIN");
+        User superAdmin = userWithRole("SUPER_ADMIN");
+
+        assertFalse(service.requiresTwoFactor(admin));
+        assertFalse(service.requiresTwoFactor(superAdmin));
+    }
+
+    @Test
+    void requiresTwoFactorReturnsTrueForAdminRolesWhenFeatureIsEnabled() {
+        assertTrue(service.requiresTwoFactor(userWithRole("ADMIN")));
+        assertTrue(service.requiresTwoFactor(userWithRole("SUPER_ADMIN")));
+        assertFalse(service.requiresTwoFactor(userWithRole("STUDENT")));
+    }
+
+    @Test
+    void requestLoginOtpRejectsCallsWhenFeatureIsDisabled() {
+        ReflectionTestUtils.setField(service, "enabled", false);
+        User admin = userWithRole("ADMIN");
+
+        assertThrows(BadRequestException.class, () -> service.requestLoginOtp(admin, "127.0.0.1"));
+        verify(otpMailService, never())
+                .sendAdminLoginOtpEmail(anyString(), anyString(), any(Long.class));
     }
 
     @Test
@@ -134,5 +167,14 @@ class AdminLoginTwoFactorServiceTest {
         assertEquals("previous-hash", savedStates.get(1).get("otpHash"));
         verify(redisTemplate).delete(COOLDOWN_PREFIX + challengeToken);
         verify(redisTemplate, never()).delete(ATTEMPTS_PREFIX + challengeToken);
+    }
+
+    private User userWithRole(String roleName) {
+        return User.builder()
+                .id(UUID.randomUUID())
+                .email("admin@example.com")
+                .passwordHash("hash")
+                .roles(Set.of(Role.builder().name(roleName).build()))
+                .build();
     }
 }

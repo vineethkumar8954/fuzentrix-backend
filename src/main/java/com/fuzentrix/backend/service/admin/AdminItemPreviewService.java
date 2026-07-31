@@ -41,7 +41,8 @@ public class AdminItemPreviewService {
                 .status(item.getStatus().name())
                 .sortOrder(item.getSortOrder())
                 .contentReleaseTrack(item.getContentReleaseTrack().name())
-                .availableAt(item.getAvailableAt());
+                .availableAt(item.getAvailableAt())
+                .previewEnabled(item.getPreviewEnabled());
 
         switch (item.getItemType()) {
             case VIDEO -> builder.video(buildVideoPreview(item));

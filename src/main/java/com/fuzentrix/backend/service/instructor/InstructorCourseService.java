@@ -65,9 +65,14 @@ public class InstructorCourseService {
 
     @Transactional(readOnly = true)
     public List<CourseResponse> listCourses(UUID userId, PublishStatus status, Pageable pageable) {
-        Page<Course> page = (status != null)
-                ? courseRepository.findByAuthorIdAndStatusAndIsDeletedFalse(userId, status, pageable)
-                : courseRepository.findByAuthorIdAndIsDeletedFalse(userId, pageable);
+        Page<Course> page;
+        if (userId == null) {
+            page = courseRepository.findAdminCourseList(null, status, null, false, pageable);
+        } else {
+            page = (status != null)
+                    ? courseRepository.findByAuthorIdAndStatusAndIsDeletedFalse(userId, status, pageable)
+                    : courseRepository.findByAuthorIdAndIsDeletedFalse(userId, pageable);
+        }
         return page.getContent().stream().map(this::toCourseResponse).toList();
     }
 
@@ -75,6 +80,10 @@ public class InstructorCourseService {
     public List<CourseResponse> searchCourses(UUID userId, String query, Pageable pageable) {
         if (query == null || query.length() < 2 || query.length() > 100) {
             throw new BadRequestException("Search query must be between 2 and 100 characters");
+        }
+        if (userId == null) {
+            return courseRepository.findAdminCourseList(query, null, null, false, pageable)
+                    .getContent().stream().map(this::toCourseResponse).toList();
         }
         return courseRepository.searchInstructorCourses(userId, query, pageable)
                 .getContent().stream().map(this::toCourseResponse).toList();

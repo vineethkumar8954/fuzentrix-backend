@@ -43,7 +43,7 @@ public interface CourseRepository extends JpaRepository<Course, UUID>, JpaSpecif
             SELECT c FROM Course c
             JOIN FETCH c.author a
             LEFT JOIN FETCH a.userProfile up
-            WHERE (:search IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', :search, '%')))
+            WHERE (:search IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
               AND (:status IS NULL OR c.status = :status)
               AND (:authorId IS NULL OR a.id = :authorId)
               AND (:includeDeleted = TRUE OR c.isDeleted = FALSE)
@@ -51,7 +51,7 @@ public interface CourseRepository extends JpaRepository<Course, UUID>, JpaSpecif
             countQuery = """
             SELECT COUNT(c) FROM Course c
             JOIN c.author a
-            WHERE (:search IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', :search, '%')))
+            WHERE (:search IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
               AND (:status IS NULL OR c.status = :status)
               AND (:authorId IS NULL OR a.id = :authorId)
               AND (:includeDeleted = TRUE OR c.isDeleted = FALSE)

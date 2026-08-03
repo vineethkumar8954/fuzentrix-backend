@@ -531,7 +531,7 @@ public class InstructorItemService {
         if (userIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        List<User> users = userRepository.findAllById(userIds);
+        List<User> users = userRepository.findAllByIdsWithProfile(userIds);
         Map<UUID, User> map = new HashMap<>();
         for (User user : users) {
             map.put(user.getId(), user);

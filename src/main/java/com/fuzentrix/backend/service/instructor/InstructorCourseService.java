@@ -152,18 +152,14 @@ public class InstructorCourseService {
 
         boolean hasInReviewItems = course.getSections().stream()
                 .flatMap(s -> s.getItems().stream())
-                .anyMatch(i -> i.getStatus() == PublishStatus.IN_REVIEW);
+                .anyMatch(i -> !Boolean.TRUE.equals(i.getIsDeleted()) && i.getStatus() == PublishStatus.IN_REVIEW);
 
         if (hasInReviewItems) {
             throw new BadRequestException(
                     "This course has items currently under admin review. Withdraw those items from review first, then retry deleting the course.");
         }
 
-        boolean hasPublishedItems = course.getSections().stream()
-                .flatMap(s -> s.getItems().stream())
-                .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
-
-        if (course.getStatus() == PublishStatus.DRAFT && !hasPublishedItems) {
+        if (course.getStatus() == PublishStatus.DRAFT && !hasPublishedItem(course)) {
             course.setIsDeleted(true);
             course.setDeletedAt(OffsetDateTime.now());
             course.setDeletedBy(userId);
@@ -173,6 +169,12 @@ public class InstructorCourseService {
 
         course.setUpdatedBy(userId);
         courseRepository.save(course);
+    }
+
+    private boolean hasPublishedItem(Course course) {
+        return course.getSections().stream()
+                .flatMap(s -> s.getItems().stream())
+                .anyMatch(i -> !Boolean.TRUE.equals(i.getIsDeleted()) && i.getStatus() == PublishStatus.PUBLISHED);
     }
 
     @Transactional
@@ -186,11 +188,7 @@ public class InstructorCourseService {
                 throw new BadRequestException("Only courses in DRAFT or NEEDS_REVISION can be submitted for publish review");
             }
 
-            boolean hasPublishedItem = course.getSections().stream()
-                    .flatMap(s -> s.getItems().stream())
-                    .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
-
-            if (!hasPublishedItem) {
+            if (!hasPublishedItem(course)) {
                 throw new BadRequestException("Course must have at least one published item to be submitted for review");
             }
             course.setStatus(PublishStatus.IN_REVIEW);

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +28,14 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByPublicUserId(String publicUserId);
+
+    @Query("""
+            SELECT DISTINCT u
+            FROM User u
+            LEFT JOIN FETCH u.userProfile
+            WHERE u.id IN :userIds
+            """)
+    List<User> findAllByIdsWithProfile(@Param("userIds") Collection<UUID> userIds);
 
     boolean existsByIdAndRolesName(UUID userId, String roleName);
 

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,8 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, Long> {
     Optional<MediaAsset> findByPublicIdAndCourseIdAndIsDeletedFalse(UUID publicId, UUID courseId);
 
     List<MediaAsset> findByCourseIdAndIsDeletedFalseOrderByCreatedAtDesc(UUID courseId);
+
+    List<MediaAsset> findByCourseIdInAndUploadStatusAndIsDeletedFalse(Collection<UUID> courseIds, UploadStatus uploadStatus);
 
     boolean existsByUploadedByAndIsDeletedFalse(UUID uploadedBy);
 

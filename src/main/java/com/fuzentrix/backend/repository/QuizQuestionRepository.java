@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,4 +22,7 @@ public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, Long
 
     @Query("SELECT COALESCE(MAX(qq.sortOrder), 0) FROM QuizQuestion qq WHERE qq.quiz.id = :quizId")
     int findMaxSortOrderByQuizId(@Param("quizId") Long quizId);
+
+    @Query("SELECT q.quiz.item.id FROM QuizQuestion q WHERE q.quiz.item.id IN :itemIds GROUP BY q.quiz.item.id")
+    List<Long> findItemIdsWithQuestions(@Param("itemIds") Collection<Long> itemIds);
 }

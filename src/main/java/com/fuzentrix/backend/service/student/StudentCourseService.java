@@ -169,6 +169,7 @@ public class StudentCourseService {
         int total = itemRepository.countTotalCompletableItems(
                 course.getId(), PublishStatus.PUBLISHED, ItemType.CODING_TASK, ANNOUNCED_TRACKS);
         int percentage = progressRecalcService.computePercentage(enrollment.getCompletedItemsCount(), total);
+
         String thumbnailUrl = course.getThumbnailImgKey() != null
                 ? storageService.getPresignedUrl(course.getThumbnailImgKey())
                 : null;

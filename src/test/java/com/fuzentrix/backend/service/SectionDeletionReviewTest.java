@@ -35,6 +35,15 @@ public class SectionDeletionReviewTest {
     @Autowired
     private CourseRepository courseRepository;
 
+    @Autowired
+    private com.fuzentrix.backend.repository.CourseSectionRepository courseSectionRepository;
+
+    @Autowired
+    private com.fuzentrix.backend.repository.SectionItemRepository itemRepository;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     @Test
     void testSectionDeletionQueueFlow() {
         // Create user/author
@@ -59,6 +68,19 @@ public class SectionDeletionReviewTest {
         req.setDescription("Test Desc");
         var secResp = instructorSectionService.createSection(course.getId(), req, author.getId());
 
+        // Add a published item manually so that the section deletion goes to the review queue
+        com.fuzentrix.backend.entity.SectionItem item = com.fuzentrix.backend.entity.SectionItem.builder()
+                .section(courseSectionRepository.findById(secResp.getId()).get())
+                .title("Test Item")
+                .itemType(com.fuzentrix.backend.enums.ItemType.VIDEO)
+                .status(PublishStatus.PUBLISHED)
+                .sortOrder(1)
+                .build();
+        // Save item
+        itemRepository.save(item);
+        entityManager.flush();
+        entityManager.clear();
+
         // Delete section using service
         instructorSectionService.deleteSection(course.getId(), secResp.getId(), author.getId());
 
@@ -66,7 +88,6 @@ public class SectionDeletionReviewTest {
         List<AdminSectionDeletionQueueResponse> queue = adminCourseService.getSectionDeletionQueue();
 
         assertThat(queue).isNotEmpty();
-        assertThat(queue.get(0).getSectionId()).isEqualTo(secResp.getId());
-        assertThat(queue.get(0).getSectionTitle()).isEqualTo("Test Section");
+        assertThat(queue).anyMatch(q -> q.getSectionId().equals(secResp.getId()) && "Test Section".equals(q.getSectionTitle()));
     }
 }

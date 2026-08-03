@@ -81,7 +81,28 @@ public class InstructorSectionService {
             throw new BadRequestException("Section deletion is already pending review.");
         }
 
-        section.setStatus(PublishStatus.PENDING_DELETE);
+        boolean hasInReviewItems = section.getItems().stream()
+                .anyMatch(i -> i.getStatus() == PublishStatus.IN_REVIEW);
+
+        if (hasInReviewItems) {
+            throw new BadRequestException(
+                    "This section has items currently under admin review. Withdraw those items from review first, then retry deleting the section.");
+        }
+
+        boolean hasPublishedItems = section.getItems().stream()
+                .anyMatch(i -> i.getStatus() == PublishStatus.PUBLISHED);
+
+        if (!hasPublishedItems) {
+            OffsetDateTime now = OffsetDateTime.now();
+            itemRepository.softDeleteBySectionId(sectionId, now, userId);
+
+            section.setIsDeleted(true);
+            section.setDeletedAt(now);
+            section.setDeletedBy(userId);
+        } else {
+            section.setStatus(PublishStatus.PENDING_DELETE);
+        }
+
         section.setUpdatedBy(userId);
         sectionRepository.save(section);
     }

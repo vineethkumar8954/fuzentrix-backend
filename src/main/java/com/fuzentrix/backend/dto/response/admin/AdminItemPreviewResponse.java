@@ -18,6 +18,7 @@ public class AdminItemPreviewResponse {
     private final Integer sortOrder;
     private final String contentReleaseTrack;
     private final OffsetDateTime availableAt;
+    private final Boolean previewEnabled;
     private final VideoPreview video;
     private final ResourcePreview resource;
     private final QuizPreview quiz;

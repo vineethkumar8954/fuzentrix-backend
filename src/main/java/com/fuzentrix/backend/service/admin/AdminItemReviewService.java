@@ -121,9 +121,11 @@ public class AdminItemReviewService {
                 PublishStatus previousStatus = item.getStatus();
                 if (track == ContentReleaseTrack.DIRECT || track == ContentReleaseTrack.ANNOUNCED) {
                     item.setStatus(PublishStatus.PUBLISHED);
+                    if (track == ContentReleaseTrack.DIRECT && item.getAvailableAt() == null) {
+                        item.setAvailableAt(OffsetDateTime.now());
+                    }
                     publishSection(item);
                 } else if (track == ContentReleaseTrack.PENDING_ANNOUNCEMENT) {
-                    // Fast-track: only if content is complete, publish both at once; otherwise error
                     if (!isContentComplete(item)) {
                         throw new BadRequestException(
                                 "Content is not attached. Use APPROVE_ANNOUNCEMENT to approve only the announcement.");
@@ -189,14 +191,17 @@ public class AdminItemReviewService {
             throw new BadRequestException("Item must be PUBLISHED to update its schedule (current status: " + item.getStatus() + ")");
         }
 
-        if (req.getAvailableAt() != null && !req.getAvailableAt().isAfter(OffsetDateTime.now())) {
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime availableAt = req.getAvailableAt() != null ? req.getAvailableAt() : now;
+
+        if (req.getAvailableAt() != null && !req.getAvailableAt().isAfter(now)) {
             throw new BadRequestException("availableAt must be a future date");
         }
 
-        item.setAvailableAt(req.getAvailableAt());
+        item.setAvailableAt(availableAt);
         sectionItemRepository.save(item);
 
-        String detail = req.getAvailableAt() != null ? req.getAvailableAt().toString() : "immediate";
+        String detail = availableAt.toString();
         auditLogService.log(actorId, "ITEM_SCHEDULE_UPDATED", "ITEM", itemId.toString(),
                 Map.of("availableAt", detail), null);
     }

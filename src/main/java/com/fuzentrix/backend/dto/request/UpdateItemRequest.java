@@ -1,5 +1,6 @@
 package com.fuzentrix.backend.dto.request;
 
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -59,4 +60,7 @@ public class UpdateItemRequest {
 
     @Schema(description = "Allow this item to be previewed without enrollment. Effective only for VIDEO and RESOURCE items.")
     private Boolean previewEnabled;
+
+    @Schema(description = "Change content release track. Only DIRECT or SCHEDULED accepted. Only allowed while item is DRAFT.")
+    private ContentReleaseTrack contentReleaseTrack;
 }

@@ -62,7 +62,13 @@ public class ProgressRecalculationService {
         int completionPercentage = computePercentage(enrollment.getCompletedItemsCount(), total);
 
         if (total > 0 && enrollment.getCompletedItemsCount() >= total) {
+            if (enrollment.getCompletedAt() == null) {
+                enrollment.setCompletedAt(OffsetDateTime.now());
+            }
             enrollment.setStatus(EnrollmentStatus.COMPLETED);
+        } else if (enrollment.getStatus() == EnrollmentStatus.COMPLETED) {
+            enrollment.setStatus(EnrollmentStatus.ACTIVE);
+            enrollment.setCompletedAt(null);
         }
 
         Long newlyUnlockedItemId = null;

@@ -3,6 +3,10 @@ package com.fuzentrix.backend.controller;
 import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
 import com.fuzentrix.backend.repository.EnrollmentRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.fuzentrix.backend.security.CourseAuthorizationHelper;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.StorageService;
@@ -28,6 +32,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/media")
 @RequiredArgsConstructor
 @Slf4j
+@Tag(name = "Media", description = "Authenticated media streaming: file proxy for instructors/students and HLS proxy for video playback")
 public class MediaController {
 
     private final StorageService storageService;
@@ -36,6 +41,12 @@ public class MediaController {
     private final EnrollmentRepository enrollmentRepository;
     private final StreamTokenService streamTokenService;
 
+    @Operation(summary = "Stream file", description = "Streams an S3 file to the caller. Instructors must own the course; students must be enrolled. Used for PDF, image, and video previews.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "File stream returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid file key"),
+        @ApiResponse(responseCode = "403", description = "Not authorized to access this file")
+    })
     @GetMapping("/stream-url")
     @PreAuthorize("hasAuthority('COURSE_MANAGE') or hasAuthority('VIEW_COURSE')")
     public ResponseEntity<StreamingResponseBody> streamFile(
@@ -85,6 +96,12 @@ public class MediaController {
                 .body(body);
     }
 
+    @Operation(summary = "Stream HLS segment", description = "Proxies HLS manifest and TS segments via a signed token. Called by the video player — not invoked directly.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "HLS content returned"),
+        @ApiResponse(responseCode = "400", description = "Invalid key or asset mismatch"),
+        @ApiResponse(responseCode = "403", description = "Invalid or expired stream token")
+    })
     @GetMapping("/hls")
     public ResponseEntity<StreamingResponseBody> streamHls(
             @RequestParam String key,

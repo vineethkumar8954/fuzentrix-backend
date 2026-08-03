@@ -12,6 +12,10 @@ import com.fuzentrix.backend.dto.response.admin.AdminUserSummaryResponse;
 import com.fuzentrix.backend.dto.response.admin.AdminUserViewSessionResponse;
 import com.fuzentrix.backend.dto.common.ApiRequest;
 import com.fuzentrix.backend.dto.common.ApiResult;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.admin.AdminRolePermissionService;
 import com.fuzentrix.backend.service.admin.AdminUserService;
@@ -48,6 +52,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @PreAuthorize("hasAuthority('USER_MANAGE')")
 @Validated
+@Tag(name = "Admin - Users", description = "Admin user management: list, lookup, create, update status, roles, and permissions")
 public class AdminUserController {
 
     private final AdminUserService adminUserService;
@@ -55,6 +60,8 @@ public class AdminUserController {
     private final AdminUserViewSessionService adminUserViewSessionService;
     private final AdminPrincipalHelper principalHelper;
 
+    @Operation(summary = "List users", description = "Paginated user list with optional filters for search, role, and active status.")
+    @ApiResponse(responseCode = "200", description = "User page returned")
     @GetMapping
     public ResponseEntity<ApiResult<Page<AdminUserSummaryResponse>>> listUsers(
             @RequestParam(required = false) String search,
@@ -72,6 +79,11 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(result));
     }
 
+    @Operation(summary = "Lookup user", description = "Finds a user by email, username, or publicId.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "User found"),
+        @ApiResponse(responseCode = "404", description = "No user matches the identity")
+    })
     @GetMapping("/lookup")
     public ResponseEntity<ApiResult<AdminUserDetailResponse>> lookupUser(
             @RequestParam String identity) {
@@ -79,6 +91,11 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(adminUserService.lookupUserByIdentity(identity)));
     }
 
+    @Operation(summary = "Get user detail", description = "Returns full user detail including roles and permission overrides.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "User detail returned"),
+        @ApiResponse(responseCode = "404", description = "User not found")
+    })
     @GetMapping("/{userId}")
     public ResponseEntity<ApiResult<AdminUserDetailResponse>> getUserDetail(
             @PathVariable UUID userId) {
@@ -86,6 +103,12 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(adminUserService.getUserDetail(userId)));
     }
 
+    @Operation(summary = "Create user", description = "Creates a new user account with a specified role. SUPER_ADMIN required to create other admins. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "User created"),
+        @ApiResponse(responseCode = "400", description = "Validation error or duplicate email"),
+        @ApiResponse(responseCode = "403", description = "Insufficient authority for requested role")
+    })
     @PostMapping
     public ResponseEntity<ApiResult<AdminCreateUserResponse>> createUser(
             @RequestBody @Valid ApiRequest<AdminCreateUserRequest> request,
@@ -99,6 +122,12 @@ public class AdminUserController {
         return ResponseEntity.status(201).body(ApiResult.created(response));
     }
 
+    @Operation(summary = "Update user status", description = "Activates or deactivates a user account. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Status updated"),
+        @ApiResponse(responseCode = "403", description = "Cannot deactivate a higher-privilege user"),
+        @ApiResponse(responseCode = "404", description = "User not found")
+    })
     @PatchMapping("/{userId}/status")
     public ResponseEntity<ApiResult<AdminUserDetailResponse>> updateUserStatus(
             @PathVariable UUID userId,
@@ -113,6 +142,12 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Hard delete user", description = "Permanently removes a user. SUPER_ADMIN only. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "User deleted"),
+        @ApiResponse(responseCode = "403", description = "SUPER_ADMIN required"),
+        @ApiResponse(responseCode = "404", description = "User not found")
+    })
     @DeleteMapping("/{userId}")
     public ResponseEntity<ApiResult<Void>> deleteUser(
             @PathVariable UUID userId,
@@ -128,6 +163,12 @@ public class AdminUserController {
                 .success(true).statusCode(200).message("User deleted").build());
     }
 
+    @Operation(summary = "Assign role", description = "Replaces the user's current role with the specified one. SUPER_ADMIN required to assign admin roles. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Role assigned"),
+        @ApiResponse(responseCode = "400", description = "Invalid role name"),
+        @ApiResponse(responseCode = "403", description = "Insufficient authority for target role")
+    })
     @PutMapping("/{userId}/roles")
     public ResponseEntity<ApiResult<AdminUserDetailResponse>> assignRoles(
             @PathVariable UUID userId,
@@ -142,6 +183,11 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Get user permissions", description = "Returns a user's effective permissions combining role grants and any individual overrides.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Permissions returned"),
+        @ApiResponse(responseCode = "404", description = "User not found")
+    })
     @GetMapping("/{userId}/permissions")
     public ResponseEntity<ApiResult<AdminUserPermissionsResponse>> getUserPermissions(
             @PathVariable UUID userId) {
@@ -149,6 +195,12 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(adminRolePermissionService.getUserPermissions(userId)));
     }
 
+    @Operation(summary = "Set permission override", description = "Grants or revokes a specific permission for a user, overriding their role default. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Override applied"),
+        @ApiResponse(responseCode = "400", description = "Unknown permission name"),
+        @ApiResponse(responseCode = "403", description = "Insufficient authority")
+    })
     @PutMapping("/{userId}/permissions/{permissionName}")
     public ResponseEntity<ApiResult<AdminUserPermissionsResponse>> setPermissionOverride(
             @PathVariable UUID userId,
@@ -165,6 +217,12 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "Start user view session", description = "Creates an impersonation token allowing a SUPER_ADMIN to act as the target user. Cannot impersonate other SUPER_ADMINs. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "View session started — impersonation token set in cookie"),
+        @ApiResponse(responseCode = "403", description = "Cannot impersonate a SUPER_ADMIN"),
+        @ApiResponse(responseCode = "404", description = "Target user not found")
+    })
     @PostMapping("/{userId}/view-as")
     public ResponseEntity<ApiResult<AdminUserViewSessionResponse>> startUserViewSession(
             @PathVariable UUID userId,
@@ -184,6 +242,8 @@ public class AdminUserController {
         return ResponseEntity.ok(ApiResult.ok(response));
     }
 
+    @Operation(summary = "End user view session", description = "Terminates the current impersonation session and clears the view-as cookie. Audit-logged.")
+    @ApiResponse(responseCode = "200", description = "View session ended")
     @PostMapping("/view-as/end")
     public ResponseEntity<ApiResult<Void>> endUserViewSession(
             @AuthenticationPrincipal CustomUserDetails currentUser,

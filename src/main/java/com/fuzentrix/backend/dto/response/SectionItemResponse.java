@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -36,4 +37,28 @@ public class SectionItemResponse {
 
     @Schema(description = "Whether this item is previewable without enrollment (VIDEO and RESOURCE only)")
     private Boolean previewEnabled;
+
+    @Schema(description = "ID of creator user")
+    private UUID createdById;
+
+    @Schema(description = "Full name of creator user")
+    private String createdByName;
+
+    @Schema(description = "Email of creator user")
+    private String createdByEmail;
+
+    @Schema(description = "Item creation timestamp")
+    private OffsetDateTime createdAt;
+
+    @Schema(description = "ID of last editor user")
+    private UUID updatedById;
+
+    @Schema(description = "Full name of last editor user")
+    private String updatedByName;
+
+    @Schema(description = "Email of last editor user")
+    private String updatedByEmail;
+
+    @Schema(description = "Item last updated timestamp")
+    private OffsetDateTime updatedAt;
 }

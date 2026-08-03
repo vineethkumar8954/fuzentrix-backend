@@ -41,7 +41,8 @@ public class AdminItemPreviewService {
                 .status(item.getStatus().name())
                 .sortOrder(item.getSortOrder())
                 .contentReleaseTrack(item.getContentReleaseTrack().name())
-                .availableAt(item.getAvailableAt());
+                .availableAt(item.getAvailableAt())
+                .previewEnabled(item.getPreviewEnabled());
 
         switch (item.getItemType()) {
             case VIDEO -> builder.video(buildVideoPreview(item));
@@ -95,7 +96,7 @@ public class AdminItemPreviewService {
                 .points(question.getPoints())
                 .sortOrder(question.getSortOrder())
                 .attachedImageUrl(presignIfPresent(question.getAttachedImageS3Key()))
-                .options(question.getOptions().stream().map(this::toOptionPreview).toList())
+                .options(question.getOptions().stream().sorted(java.util.Comparator.comparing(QuestionOption::getId)).map(this::toOptionPreview).toList())
                 .build();
     }
 

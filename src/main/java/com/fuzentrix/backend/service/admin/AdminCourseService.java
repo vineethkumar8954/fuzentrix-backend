@@ -11,6 +11,8 @@ import com.fuzentrix.backend.entity.CourseSection;
 import com.fuzentrix.backend.entity.ReviewLog;
 import com.fuzentrix.backend.entity.User;
 import com.fuzentrix.backend.entity.UserProfile;
+import com.fuzentrix.backend.entity.SectionItem;
+import com.fuzentrix.backend.enums.ContentReleaseTrack;
 import com.fuzentrix.backend.enums.EnrollmentStatus;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.exception.BadRequestException;
@@ -91,6 +93,7 @@ public class AdminCourseService {
                     .authorId(c.getAuthor().getId())
                     .authorEmail(c.getAuthor().getEmail())
                     .authorFullName(profile != null ? profile.getFullName() : null)
+                    .thumbnailImgKey(c.getThumbnailImgKey())
                     .build();
         });
     }
@@ -134,17 +137,17 @@ public class AdminCourseService {
             UUID courseId, AdminCourseStatusRequest req, UUID actorId, String ipAddress) {
 
         String action = req.getAction().toUpperCase();
-        if (!Set.of("PUBLISH", "UNPUBLISH", "APPROVE_CREATE", "REJECT_CREATE", "APPROVE_DELETE", "REJECT_DELETE").contains(action)) {
+        if (!Set.of("PUBLISH", "UNPUBLISH", "APPROVE_DELETE", "REJECT_DELETE", "REJECT_PUBLISH").contains(action)) {
             throw new BadRequestException(
-                    "Unknown action: " + req.getAction() + ". Allowed: PUBLISH, UNPUBLISH, APPROVE_CREATE, REJECT_CREATE, APPROVE_DELETE, REJECT_DELETE");
+                    "Unknown action: " + req.getAction() + ". Allowed: PUBLISH, UNPUBLISH, APPROVE_DELETE, REJECT_DELETE, REJECT_PUBLISH");
         }
 
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
 
         if (action.equals("PUBLISH")) {
-            if (course.getStatus() != PublishStatus.DRAFT) {
-                throw new BadRequestException("Only DRAFT courses can be published");
+            if (course.getStatus() != PublishStatus.DRAFT && course.getStatus() != PublishStatus.IN_REVIEW) {
+                throw new BadRequestException("Only DRAFT or IN_REVIEW courses can be published");
             }
             boolean hasPublishedItem = sectionItemRepository
                     .existsByCourseIdAndStatus(courseId, PublishStatus.PUBLISHED);
@@ -154,6 +157,23 @@ public class AdminCourseService {
             }
             course.setStatus(PublishStatus.PUBLISHED);
             courseRepository.save(course);
+            
+            // Populate availableAt for DIRECT track items published without pre-scheduled date
+            List<SectionItem> publishedItems = sectionItemRepository.findAllByCourseIdAndNotDeleted(courseId);
+            OffsetDateTime publishedAt = OffsetDateTime.now();
+            List<SectionItem> toBackfill = new ArrayList<>();
+            for (SectionItem item : publishedItems) {
+                if (item.getStatus() == PublishStatus.PUBLISHED
+                        && item.getContentReleaseTrack() == ContentReleaseTrack.DIRECT
+                        && item.getAvailableAt() == null) {
+                    item.setAvailableAt(publishedAt);
+                    toBackfill.add(item);
+                }
+            }
+            if (!toBackfill.isEmpty()) {
+                sectionItemRepository.saveAll(toBackfill);
+            }
+            
             auditLogService.log(actorId, "COURSE_PUBLISHED", "COURSE", courseId.toString(), Map.of(), ipAddress);
 
         } else if (action.equals("UNPUBLISH")) {
@@ -165,35 +185,20 @@ public class AdminCourseService {
             Map<String, Object> meta = req.getReason() != null
                     ? Map.of("reason", req.getReason()) : Map.of();
             auditLogService.log(actorId, "COURSE_UNPUBLISHED", "COURSE", courseId.toString(), meta, ipAddress);
-        } else if (action.equals("APPROVE_CREATE")) {
-            if (course.getStatus() != PublishStatus.PENDING_CREATE) {
-                throw new BadRequestException("Only PENDING_CREATE courses can be approved for creation");
+        } else if (action.equals("REJECT_PUBLISH")) {
+            if (course.getStatus() != PublishStatus.IN_REVIEW) {
+                throw new BadRequestException("Only IN_REVIEW courses can have their publish request rejected");
             }
-            course.setStatus(PublishStatus.DRAFT);
+            course.setStatus(PublishStatus.NEEDS_REVISION);
             courseRepository.save(course);
             reviewLogRepository.save(ReviewLog.builder()
                     .course(course)
                     .reviewerId(actorId)
-                    .previousStatus(PublishStatus.PENDING_CREATE)
-                    .newStatus(PublishStatus.DRAFT)
+                    .previousStatus(PublishStatus.IN_REVIEW)
+                    .newStatus(PublishStatus.NEEDS_REVISION)
                     .feedbackComments(req.getReason())
                     .build());
-            auditLogService.log(actorId, "COURSE_CREATION_APPROVED", "COURSE", courseId.toString(),
-                    req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
-        } else if (action.equals("REJECT_CREATE")) {
-            if (course.getStatus() != PublishStatus.PENDING_CREATE) {
-                throw new BadRequestException("Only PENDING_CREATE courses can be rejected for creation");
-            }
-            course.setStatus(PublishStatus.REJECTED);
-            courseRepository.save(course);
-            reviewLogRepository.save(ReviewLog.builder()
-                    .course(course)
-                    .reviewerId(actorId)
-                    .previousStatus(PublishStatus.PENDING_CREATE)
-                    .newStatus(PublishStatus.REJECTED)
-                    .feedbackComments(req.getReason())
-                    .build());
-            auditLogService.log(actorId, "COURSE_CREATION_REJECTED", "COURSE", courseId.toString(),
+            auditLogService.log(actorId, "COURSE_PUBLISH_REJECTED", "COURSE", courseId.toString(),
                     req.getReason() != null ? Map.of("reason", req.getReason()) : Map.of(), ipAddress);
         } else if (action.equals("APPROVE_DELETE")) {
             if (course.getStatus() != PublishStatus.PENDING_DELETE) {
@@ -283,7 +288,7 @@ public class AdminCourseService {
                                         .status(si.getStatus().name())
                                         .sortOrder(si.getSortOrder())
                                         .contentReleaseTrack(si.getContentReleaseTrack().name())
-                                        .availableAt(si.getAvailableAt())
+                                        .availableAt(si.getAvailableAt() != null ? si.getAvailableAt() : (si.getStatus() == PublishStatus.PUBLISHED && si.getContentReleaseTrack() == ContentReleaseTrack.DIRECT ? si.getUpdatedAt() : null))
                                         .build(),
                                         Collectors.toList())));
 

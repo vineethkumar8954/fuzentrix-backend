@@ -26,6 +26,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/instructor")
@@ -66,19 +67,22 @@ public class InstructorCourseController {
             @Parameter(description = "Filter by publish status") @RequestParam(required = false) PublishStatus status,
             @Parameter(description = "Full-text search query (2–100 chars)") @RequestParam(required = false) String search,
             @Parameter(description = "Page number (0-based), optional") @RequestParam(required = false) Integer page,
-            @Parameter(description = "Page size, optional") @RequestParam(required = false) Integer size) {
+            @Parameter(description = "Page size, optional") @RequestParam(required = false) Integer size,
+            @Parameter(description = "Pass 'all' to return all courses regardless of author") @RequestParam(required = false) String scope) {
 
         if (search != null && status != null) {
             throw new BadRequestException("Cannot combine search and status filter");
         }
+
+        UUID authorId = "all".equals(scope) ? null : currentUser.getId();
 
         Pageable pageable = (page != null && size != null)
                 ? PageRequest.of(page, size, Sort.by("createdAt").descending())
                 : Pageable.unpaged();
 
         List<CourseResponse> results = (search != null && !search.isBlank())
-                ? courseService.searchCourses(currentUser.getId(), search, pageable)
-                : courseService.listCourses(currentUser.getId(), status, pageable);
+                ? courseService.searchCourses(authorId, search, pageable)
+                : courseService.listCourses(authorId, status, pageable);
 
         return ResponseEntity.ok(ApiResult.ok(results));
     }
@@ -131,6 +135,18 @@ public class InstructorCourseController {
         courseService.deleteCourse(courseId, currentUser.getId());
         return ResponseEntity.ok(ApiResult.<Void>builder()
                 .success(true).statusCode(200).message("Course deleted").data(null).build());
+    }
+
+    @Operation(summary = "Submit course for review or withdraw",
+            description = "SUBMIT_FOR_REVIEW: DRAFT/NEEDS_REVISION → IN_REVIEW. WITHDRAW: IN_REVIEW → DRAFT.")
+    @PreAuthorize("hasAuthority('COURSE_MANAGE')")
+    @PatchMapping("/courses/{courseId}/status")
+    public ResponseEntity<ApiResult<CourseResponse>> updateCourseStatus(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @PathVariable java.util.UUID courseId,
+            @RequestParam String action) {
+        CourseResponse data = courseService.updateCourseStatus(courseId, action, currentUser.getId());
+        return ResponseEntity.ok(ApiResult.ok(data));
     }
 
 }

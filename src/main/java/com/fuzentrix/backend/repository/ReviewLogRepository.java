@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,4 +35,12 @@ public interface ReviewLogRepository extends JpaRepository<ReviewLog, Long> {
             Pageable pageable);
 
     Optional<ReviewLog> findTopByItemIdOrderByCreatedAtDesc(Long itemId);
+
+    @Query("""
+            SELECT rl FROM ReviewLog rl
+            WHERE rl.item.id IN :itemIds
+              AND rl.newStatus = com.fuzentrix.backend.enums.PublishStatus.NEEDS_REVISION
+            ORDER BY rl.item.id ASC, rl.createdAt DESC
+            """)
+    List<ReviewLog> findNeedsRevisionLogsByItemIds(@Param("itemIds") Collection<Long> itemIds);
 }

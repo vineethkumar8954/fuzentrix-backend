@@ -11,6 +11,10 @@ import com.fuzentrix.backend.dto.common.ApiResult;
 import com.fuzentrix.backend.security.CustomUserDetails;
 import com.fuzentrix.backend.service.admin.AdminCourseService;
 import com.fuzentrix.backend.util.AdminPrincipalHelper;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -39,13 +43,16 @@ import java.util.UUID;
 @RequestMapping("/api/v1/admin/courses")
 @RequiredArgsConstructor
 @Validated
+@Tag(name = "Admin - Courses", description = "Admin course review, status management, and deletion operations")
 public class AdminCourseController {
 
     private final AdminCourseService courseService;
     private final AdminPrincipalHelper principalHelper;
 
+    @Operation(summary = "List courses", description = "Paginated course list with optional filters for search, status, author, and deletion state.")
+    @ApiResponse(responseCode = "200", description = "Course page returned")
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('COURSE_REVIEW', 'ALL_COURSES_PREVIEW')")
+    @PreAuthorize("hasAnyAuthority('COURSE_REVIEW', 'ALL_COURSES_PREVIEW', 'COURSE_MANAGE')")
     public ResponseEntity<ApiResult<Page<AdminCourseSummaryResponse>>> listCourses(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
@@ -60,6 +67,8 @@ public class AdminCourseController {
                 courseService.listCourses(search, status, authorId, isDeleted, page, size, sortBy, sortDir)));
     }
 
+    @Operation(summary = "Get section deletion queue", description = "Returns sections in PENDING_DELETE status awaiting admin approval.")
+    @ApiResponse(responseCode = "200", description = "Deletion queue returned")
     @GetMapping("/sections/deletion-queue")
     @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<List<AdminSectionDeletionQueueResponse>>> getSectionDeletionQueue() {
@@ -67,14 +76,24 @@ public class AdminCourseController {
     }
 
     // NOTE: /review-queue must be declared BEFORE /{courseId} to avoid path conflict
+    @Operation(summary = "Get course detail", description = "Returns full course detail including all sections and items for admin review.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course detail returned"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
     @GetMapping("/{courseId}")
-    @PreAuthorize("hasAnyAuthority('COURSE_REVIEW', 'ALL_COURSES_PREVIEW')")
+    @PreAuthorize("hasAnyAuthority('COURSE_REVIEW', 'ALL_COURSES_PREVIEW', 'COURSE_MANAGE')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> getCourseDetail(
             @PathVariable UUID courseId) {
 
         return ResponseEntity.ok(ApiResult.ok(courseService.getCourseDetail(courseId)));
     }
 
+    @Operation(summary = "Get course review history", description = "Returns paginated admin review log entries for a course.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Review history returned"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
     @GetMapping("/{courseId}/review-history")
     @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<Page<AdminReviewHistoryItemResponse>>> getReviewHistory(
@@ -85,6 +104,12 @@ public class AdminCourseController {
         return ResponseEntity.ok(ApiResult.ok(courseService.getReviewHistory(courseId, page, size)));
     }
 
+    @Operation(summary = "Update course status", description = "Transitions a course to PUBLISHED, REJECTED, or NEEDS_REVISION. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Status updated"),
+        @ApiResponse(responseCode = "400", description = "Invalid status transition"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
     @PatchMapping("/{courseId}/status")
     @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> updateCourseStatus(
@@ -99,6 +124,11 @@ public class AdminCourseController {
                 courseService.updateCourseStatus(courseId, request.getInputData(), principalHelper.getActorId(authentication), ip)));
     }
 
+    @Operation(summary = "Delete course", description = "Soft-deletes a course (sets isDeleted=true) and revokes all active enrollments. Requires COURSE_DELETE authority. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course deleted"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
     @DeleteMapping("/{courseId}")
     @PreAuthorize("hasAuthority('COURSE_DELETE')")
     public ResponseEntity<ApiResult<Void>> deleteCourse(
@@ -113,6 +143,12 @@ public class AdminCourseController {
                 .success(true).statusCode(200).message("Course deleted").build());
     }
 
+    @Operation(summary = "Restore deleted course", description = "Restores a soft-deleted course back to DRAFT. Audit-logged.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Course restored"),
+        @ApiResponse(responseCode = "400", description = "Course is not deleted"),
+        @ApiResponse(responseCode = "404", description = "Course not found")
+    })
     @PostMapping("/{courseId}/restore")
     @PreAuthorize("hasAuthority('COURSE_DELETE')")
     public ResponseEntity<ApiResult<AdminCourseDetailResponse>> restoreCourse(
@@ -126,6 +162,12 @@ public class AdminCourseController {
                 courseService.restoreCourse(courseId, principalHelper.getActorId(authentication), ip)));
     }
 
+    @Operation(summary = "Update section status", description = "Approves or rejects a section deletion request (PENDING_DELETE → deleted or DRAFT).")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Section status updated"),
+        @ApiResponse(responseCode = "400", description = "Invalid status transition"),
+        @ApiResponse(responseCode = "404", description = "Course or section not found")
+    })
     @PatchMapping("/{courseId}/sections/{sectionId}/status")
     @PreAuthorize("hasAuthority('COURSE_REVIEW')")
     public ResponseEntity<ApiResult<Void>> updateSectionStatus(

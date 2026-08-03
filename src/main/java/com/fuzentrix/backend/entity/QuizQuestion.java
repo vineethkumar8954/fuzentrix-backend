@@ -45,6 +45,7 @@ public class QuizQuestion {
     private Integer sortOrder;
 
     @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
     @Builder.Default
     private List<QuestionOption> options = new ArrayList<>();
 }

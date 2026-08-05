@@ -147,7 +147,8 @@ public interface SectionItemRepository extends JpaRepository<SectionItem, Long> 
 
     @Query("""
         SELECT si FROM SectionItem si
-        JOIN si.section cs
+        JOIN FETCH si.section cs
+        JOIN FETCH cs.course c
         WHERE cs.course.author.id = :authorId
           AND si.isDeleted = false
           AND cs.isDeleted = false

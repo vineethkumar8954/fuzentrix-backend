@@ -1,93 +1,139 @@
 package com.fuzentrix.backend.service;
 
-import com.fuzentrix.backend.dto.request.CreateSectionRequest;
 import com.fuzentrix.backend.dto.response.admin.AdminSectionDeletionQueueResponse;
 import com.fuzentrix.backend.entity.Course;
 import com.fuzentrix.backend.entity.CourseSection;
+import com.fuzentrix.backend.entity.SectionItem;
 import com.fuzentrix.backend.entity.User;
+import com.fuzentrix.backend.enums.ItemType;
 import com.fuzentrix.backend.enums.PublishStatus;
 import com.fuzentrix.backend.repository.CourseRepository;
+import com.fuzentrix.backend.repository.CourseSectionRepository;
+import com.fuzentrix.backend.repository.EnrollmentRepository;
+import com.fuzentrix.backend.repository.ReviewLogRepository;
+import com.fuzentrix.backend.repository.SectionItemRepository;
 import com.fuzentrix.backend.repository.UserRepository;
+import com.fuzentrix.backend.security.CourseAuthorizationHelper;
+import com.fuzentrix.backend.security.ResourceOwnershipValidator;
+import com.fuzentrix.backend.service.admin.AdminAuditLogService;
 import com.fuzentrix.backend.service.admin.AdminCourseService;
 import com.fuzentrix.backend.service.instructor.InstructorSectionService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.transaction.annotation.Transactional;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@SpringBootTest
-@Transactional
-public class SectionDeletionReviewTest {
+@ExtendWith(MockitoExtension.class)
+class SectionDeletionReviewTest {
 
-    @Autowired
-    private InstructorSectionService instructorSectionService;
-
-    @Autowired
-    private AdminCourseService adminCourseService;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
+    @Mock
     private CourseRepository courseRepository;
 
-    @Autowired
-    private com.fuzentrix.backend.repository.CourseSectionRepository courseSectionRepository;
+    @Mock
+    private CourseSectionRepository sectionRepository;
 
-    @Autowired
-    private com.fuzentrix.backend.repository.SectionItemRepository itemRepository;
+    @Mock
+    private SectionItemRepository itemRepository;
 
-    @Autowired
-    private jakarta.persistence.EntityManager entityManager;
+    @Mock
+    private ReviewLogRepository reviewLogRepository;
+
+    @Mock
+    private EnrollmentRepository enrollmentRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private AdminAuditLogService auditLogService;
+
+    @Mock
+    private CourseAuthorizationHelper authorizationHelper;
+
+    @Mock
+    private ResourceOwnershipValidator ownershipValidator;
+
+    private InstructorSectionService instructorSectionService;
+    private AdminCourseService adminCourseService;
+
+    @BeforeEach
+    void setUp() {
+        instructorSectionService = new InstructorSectionService(
+                sectionRepository,
+                itemRepository,
+                authorizationHelper,
+                ownershipValidator);
+        adminCourseService = new AdminCourseService(
+                courseRepository,
+                sectionRepository,
+                itemRepository,
+                reviewLogRepository,
+                enrollmentRepository,
+                userRepository,
+                auditLogService);
+    }
 
     @Test
-    void testSectionDeletionQueueFlow() {
-        // Create user/author
+    void publishedSectionDeletionAppearsInAdminReviewQueue() {
+        UUID authorId = UUID.randomUUID();
+        UUID courseId = UUID.randomUUID();
         User author = User.builder()
-                .email("test-author-" + System.currentTimeMillis() + "@example.com")
+                .id(authorId)
+                .email("author@example.com")
                 .passwordHash("hash")
-                .publicUserId("auth" + (System.currentTimeMillis() % 1000000))
+                .publicUserId("AUTH000001")
                 .build();
-        userRepository.save(author);
-
-        // Create course
         Course course = Course.builder()
+                .id(courseId)
                 .title("Test Course")
                 .author(author)
                 .status(PublishStatus.DRAFT)
                 .build();
-        courseRepository.save(course);
-
-        // Create section using service
-        CreateSectionRequest req = new CreateSectionRequest();
-        req.setTitle("Test Section");
-        req.setDescription("Test Desc");
-        var secResp = instructorSectionService.createSection(course.getId(), req, author.getId());
-
-        // Add a published item manually so that the section deletion goes to the review queue
-        com.fuzentrix.backend.entity.SectionItem item = com.fuzentrix.backend.entity.SectionItem.builder()
-                .section(courseSectionRepository.findById(secResp.getId()).get())
+        CourseSection section = CourseSection.builder()
+                .id(10L)
+                .course(course)
+                .title("Test Section")
+                .sortOrder(1)
+                .status(PublishStatus.DRAFT)
+                .build();
+        SectionItem publishedItem = SectionItem.builder()
+                .id(20L)
+                .section(section)
                 .title("Test Item")
-                .itemType(com.fuzentrix.backend.enums.ItemType.VIDEO)
+                .itemType(ItemType.VIDEO)
                 .status(PublishStatus.PUBLISHED)
                 .sortOrder(1)
                 .build();
-        // Save item
-        itemRepository.save(item);
-        entityManager.flush();
-        entityManager.clear();
+        section.setItems(List.of(publishedItem));
 
-        // Delete section using service
-        instructorSectionService.deleteSection(course.getId(), secResp.getId(), author.getId());
+        when(authorizationHelper.loadAndAuthorize(courseId, authorId)).thenReturn(course);
+        when(ownershipValidator.validateSection(section.getId(), courseId)).thenReturn(section);
+        when(sectionRepository.save(any(CourseSection.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(sectionRepository.findAllByStatusWithCourseAndAuthor(PublishStatus.PENDING_DELETE))
+                .thenAnswer(invocation -> section.getStatus() == PublishStatus.PENDING_DELETE
+                        ? List.of(section)
+                        : List.of());
 
-        // Get deletion queue
+        instructorSectionService.deleteSection(courseId, section.getId(), authorId);
         List<AdminSectionDeletionQueueResponse> queue = adminCourseService.getSectionDeletionQueue();
 
-        assertThat(queue).isNotEmpty();
-        assertThat(queue).anyMatch(q -> q.getSectionId().equals(secResp.getId()) && "Test Section".equals(q.getSectionTitle()));
+        assertThat(section.getStatus()).isEqualTo(PublishStatus.PENDING_DELETE);
+        assertThat(queue).singleElement().satisfies(entry -> {
+            assertThat(entry.getSectionId()).isEqualTo(section.getId());
+            assertThat(entry.getSectionTitle()).isEqualTo("Test Section");
+            assertThat(entry.getCourseId()).isEqualTo(courseId);
+            assertThat(entry.getAuthorFullName()).isEqualTo("author@example.com");
+        });
+        verify(itemRepository, never()).softDeleteBySectionId(any(), any(), any());
     }
 }

@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -65,7 +66,7 @@ class StudentAiChatControllerTest {
         UUID courseId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
 
-        when(courseChatService.chat(eq(courseId), eq(userId), eq(12L), eq("Explain arrays"), eq(List.of())))
+        when(courseChatService.chat(eq(courseId), eq(userId), eq(12L), isNull(), eq("Explain arrays")))
                 .thenReturn(StudentAiChatResponse.builder()
                         .answer("Arrays store elements contiguously.")
                         .scope(AiChatScope.GENERAL_CS)

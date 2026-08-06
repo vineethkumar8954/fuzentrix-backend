@@ -79,9 +79,9 @@ class CourseChatContextBuilderTest {
         CourseChatContext context = builder.build(courseId, userId, null);
 
         assertFalse(context.usedItemContext());
-        assertTrue(context.renderedContext().contains("Course title: Data Structures"));
-        assertTrue(context.renderedContext().contains("Visible course sections:"));
-        assertTrue(context.renderedContext().contains("- Arrays"));
+        assertTrue(context.renderPromptContext().contains("Course title: Data Structures"));
+        assertTrue(context.renderPromptContext().contains("Visible course sections:"));
+        assertTrue(context.renderPromptContext().contains("- Arrays"));
         verify(codingTaskRepository, never()).findByItemId(item.getId());
     }
 
@@ -106,9 +106,9 @@ class CourseChatContextBuilderTest {
         CourseChatContext context = builder.build(courseId, userId, item.getId());
 
         assertTrue(context.usedItemContext());
-        assertTrue(context.renderedContext().contains("Active lesson title: Two Sum"));
-        assertTrue(context.renderedContext().contains("Coding problem statement: Find two numbers that add to a target."));
-        assertTrue(context.renderedContext().contains("Coding starter code: function twoSum(nums, target) {}"));
+        assertTrue(context.renderPromptContext().contains("Active lesson title: Two Sum"));
+        assertTrue(context.renderPromptContext().contains("Coding problem statement: Find two numbers that add to a target."));
+        assertTrue(context.renderPromptContext().contains("Coding starter code: function twoSum(nums, target) {}"));
     }
 
     @Test
@@ -126,7 +126,7 @@ class CourseChatContextBuilderTest {
         CourseChatContext context = builder.build(courseId, userId, item.getId());
 
         assertFalse(context.usedItemContext());
-        assertFalse(context.renderedContext().contains("Active lesson title: Hidden lesson"));
+        assertFalse(context.renderPromptContext().contains("Active lesson title: Hidden lesson"));
     }
 
     private Enrollment enrollment(UUID courseId) {
